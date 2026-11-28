@@ -3,7 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChatPanel, type AnalyzeTabular, type ChatState } from './Chat';
 import { Sidebar } from './Sidebar';
 import { Quark } from './Quark';
-import { PLANS, usePlan } from '../lib/plan';
+import { AccountMenu } from './AccountMenu';
 import { pickGreeting } from '../lib/greetings';
 import type { OfficialQuery } from '../lib/officiel';
 
@@ -21,6 +21,7 @@ export function HomeGreeting({
   onSignOut,
   onOpenPricing,
   onOpenAdmin,
+  onOpenSettings,
 }: {
   prenom: string;
   email: string;
@@ -34,9 +35,9 @@ export function HomeGreeting({
   onSignOut: () => void;
   onOpenPricing: () => void;
   onOpenAdmin: () => void;
+  onOpenSettings: () => void;
 }) {
-  const { plan, status } = usePlan();
-  const [menu, setMenu] = useState(false);
+  const account = { prenom, email, onOpenSettings, onOpenPricing, onOpenAdmin, onSignOut };
   const [sideOpen, setSideOpen] = useState(true); // ordinateur : panneau visible
   const [drawer, setDrawer] = useState(false); // téléphone : panneau en tiroir
   // nouvelle phrase d'accueil à chaque nouvelle conversation
@@ -74,7 +75,7 @@ export function HomeGreeting({
             className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur lg:block"
           >
             <div className="h-full w-72">
-              <Sidebar chat={chat} />
+              <Sidebar chat={chat} account={account} />
             </div>
           </motion.aside>
         )}
@@ -92,7 +93,7 @@ export function HomeGreeting({
               transition={{ type: 'spring', stiffness: 380, damping: 38 }}
               className="absolute inset-y-0 left-0 w-[86%] max-w-80 border-r border-white/10 bg-[#0b0b0b]"
             >
-              <Sidebar chat={chat} onClose={() => setDrawer(false)} />
+              <Sidebar chat={chat} account={account} onClose={() => setDrawer(false)} />
             </motion.aside>
           </motion.div>
         )}
@@ -121,57 +122,8 @@ export function HomeGreeting({
               </button>
               <Quark active={false} size={28} />
             </div>
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setMenu((m) => !m)}
-                aria-expanded={menu}
-                aria-haspopup="menu"
-                className="flex items-center gap-3 rounded-full border border-white/15 py-1 pr-4 pl-1 text-sm text-white transition hover:border-white/40"
-              >
-                <span className="grid size-8 place-items-center rounded-full bg-white font-semibold text-black">{initiale}</span>
-                <span className="max-w-[10rem] truncate">{prenom || email}</span>
-                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${plan === 'free' ? 'border border-white/20 text-mist' : 'bg-white text-black'}`}>
-                  {PLANS[plan].name}
-                </span>
-              </button>
-              {menu && (
-                <motion.div
-                  role="menu"
-                  initial={{ opacity: 0, y: -6, scale: 0.97 }}
-                  animate={{ opacity: 1, y: 0, scale: 1 }}
-                  className="absolute right-0 z-20 mt-2 w-64 rounded-2xl border border-white/15 bg-[#101010] p-2 shadow-2xl"
-                >
-                  <p className="truncate px-3 py-2 text-xs text-mist">{email}</p>
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setMenu(false);
-                      onOpenPricing();
-                    }}
-                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
-                  >
-                    Mon abonnement <span className="text-xs text-mist">{PLANS[plan].name}</span>
-                  </button>
-                  {status.is_admin && (
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={() => {
-                        setMenu(false);
-                        onOpenAdmin();
-                      }}
-                      className="w-full rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
-                    >
-                      Administration
-                    </button>
-                  )}
-                  <button type="button" role="menuitem" onClick={onSignOut} className="w-full rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10">
-                    Se déconnecter
-                  </button>
-                </motion.div>
-              )}
+            <div className={sideOpen ? 'lg:hidden' : ''}>
+              <AccountMenu variant="header" {...account} />
             </div>
           </header>
 

@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import type { ChatState } from './Chat';
+import { AccountMenu, type AccountActions } from './AccountMenu';
 
 /** Regroupe les conversations par ancienneté, comme dans les applications de chat. */
 function groupOf(iso: string): string {
@@ -15,7 +16,7 @@ function groupOf(iso: string): string {
   return 'Plus ancien';
 }
 
-export function Sidebar({ chat, onClose }: { chat: ChatState; onClose?: () => void }) {
+export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?: () => void; account?: AccountActions }) {
   const [confirm, setConfirm] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -174,6 +175,18 @@ export function Sidebar({ chat, onClose }: { chat: ChatState; onClose?: () => vo
           ))
         )}
       </nav>
+      {account && (
+        <div className="border-t border-white/10 p-2">
+          <AccountMenu
+            variant="sidebar"
+            {...account}
+            onOpenSettings={() => {
+              onClose?.();
+              account.onOpenSettings();
+            }}
+          />
+        </div>
+      )}
     </div>
   );
 }

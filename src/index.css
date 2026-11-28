@@ -391,3 +391,12 @@ select.field option {
     background: none;
   }
 }
+
+/* Préférence « Grand texte » (Paramètres) */
+:root[data-text-size='large'] .md-body {
+  font-size: 17px;
+}
+:root[data-text-size='large'] textarea,
+:root[data-text-size='large'] [data-chat-user] {
+  font-size: 17px;
+}

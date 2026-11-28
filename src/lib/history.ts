@@ -105,3 +105,16 @@ export async function deleteConversation(id: string): Promise<void> {
   const { error } = await db().delete().eq('id', id);
   if (error) fail(error);
 }
+
+/** Toutes les conversations avec leurs messages (pour l'export). */
+export async function exportAllConversations(): Promise<{ title: string; updated_at: string; messages: StoredMsg[] }[]> {
+  const { data, error } = await db().select('title, updated_at, messages').order('updated_at', { ascending: false });
+  if (error) fail(error);
+  return (data ?? []) as { title: string; updated_at: string; messages: StoredMsg[] }[];
+}
+
+/** Supprime toutes les conversations de l'utilisateur (la règle d'accès limite aux siennes). */
+export async function deleteAllConversations(): Promise<void> {
+  const { error } = await db().delete().not('id', 'is', null);
+  if (error) fail(error);
+}

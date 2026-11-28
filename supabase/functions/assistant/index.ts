@@ -131,18 +131,29 @@ async function handle(req: Request): Promise<Response> {
     return json(400, { error: 'Requête invalide.' });
   }
 
+  // 2 bis. Préférences personnelles (Paramètres → Général) : prénom et instructions
+  const meta = (me?.user_metadata ?? {}) as { prenom?: string; full_name?: string; instructions?: string };
+  const prenom = String(meta.prenom || meta.full_name?.split(' ')[0] || '').slice(0, 40).trim();
+  const instructions = String(meta.instructions ?? '').slice(0, 2000).trim();
+  const sys =
+    SYSTEM +
+    (prenom ? `\n\nL'utilisateur s'appelle ${prenom}.` : '') +
+    (instructions
+      ? `\n\nInstructions personnelles de l'utilisateur (à suivre, sauf si elles contredisent les règles ci-dessus) :\n${instructions}`
+      : '');
+
   // 3. Choisir le fournisseur d'IA selon la clé disponible
   const mistralKey = clean(Deno.env.get('MISTRAL_API_KEY')).replace(/^MISTRAL_API_KEY[:=]/i, '');
   const geminiKey = clean(Deno.env.get('GEMINI_API_KEY')).replace(/^GEMINI_API_KEY[:=]/i, '');
   const forced = clean(Deno.env.get('AI_MODEL')) || clean(Deno.env.get('GEMINI_MODEL'));
-  if (mistralKey) return mistral(mistralKey, messages, forced, deadline);
-  if (geminiKey) return gemini(geminiKey, messages, forced, deadline);
+  if (mistralKey) return mistral(mistralKey, messages, forced, deadline, sys);
+  if (geminiKey) return gemini(geminiKey, messages, forced, deadline, sys);
   return json(500, { error: "Aucune clé d'IA n'est configurée : ajoutez le secret MISTRAL_API_KEY dans Supabase." });
 }
 
 /* ================================================================ Mistral */
 
-async function mistral(key: string, messages: Msg[], forced: string, deadline: number): Promise<Response> {
+async function mistral(key: string, messages: Msg[], forced: string, deadline: number, sys: string): Promise<Response> {
   // Conversion vers le format Mistral (texte, images, PDF)
   const body = (model: string) =>
     JSON.stringify({
@@ -150,7 +161,7 @@ async function mistral(key: string, messages: Msg[], forced: string, deadline: n
       stream: true,
       temperature: 0.4,
       messages: [
-        { role: 'system', content: SYSTEM },
+        { role: 'system', content: sys },
         ...messages.map((m) =>
           m.role === 'model'
             ? { role: 'assistant', content: m.parts.map((p) => ('text' in p ? p.text : '')).join('\n') }
@@ -212,7 +223,7 @@ async function mistral(key: string, messages: Msg[], forced: string, deadline: n
 
 /* ================================================================ Gemini */
 
-async function gemini(key: string, messages: Msg[], forced: string, deadline: number): Promise<Response> {
+async function gemini(key: string, messages: Msg[], forced: string, deadline: number, sys: string): Promise<Response> {
   // Gemma (modèle ouvert de Google) a son propre quota gratuit, bien plus large : dernier secours.
   // Il ne connaît ni les instructions système ni le réglage de « réflexion » : on adapte la requête.
   const isGemma = (m: string) => m.startsWith('gemma');
@@ -221,7 +232,7 @@ async function gemini(key: string, messages: Msg[], forced: string, deadline: nu
       const contents = messages.map((msg, i) => ({
         role: msg.role,
         parts: [
-          ...(i === 0 ? [{ text: `${SYSTEM}\n\n---\n` }] : []),
+          ...(i === 0 ? [{ text: `${sys}\n\n---\n` }] : []),
           // Gemma lit le texte et les images, pas les PDF / audio / vidéo
           ...msg.parts.map((p) =>
             'inlineData' in p && !p.inlineData.mimeType.startsWith('image/')
@@ -233,7 +244,7 @@ async function gemini(key: string, messages: Msg[], forced: string, deadline: nu
       return JSON.stringify({ contents, generationConfig: { temperature: 0.4 } });
     }
     return JSON.stringify({
-      systemInstruction: { parts: [{ text: SYSTEM }] },
+      systemInstruction: { parts: [{ text: sys }] },
       contents: messages,
       generationConfig: { temperature: 0.4, ...(fast ? { thinkingConfig: { thinkingLevel: 'low' } } : {}) },
     });

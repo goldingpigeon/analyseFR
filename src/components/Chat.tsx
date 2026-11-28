@@ -8,6 +8,7 @@ import { deleteConversation, HistoryError, listConversations, loadConversation, 
 import { Quark } from './Quark';
 import { PlanBadge } from './Pricing';
 import { PLANS, usePlan } from '../lib/plan';
+import { usePrefs } from '../lib/prefs';
 import { OfficialFetchCard } from './OfficialFetch';
 import { parseAction, stripAction, type OfficialQuery } from '../lib/officiel';
 import { exportResultsByDate, exportRows } from '../lib/export';
@@ -167,6 +168,7 @@ export function ChatPanel({
 }) {
   const { messages, setMessages, lastContext, busy, setBusy, persist } = chat;
   const { refresh: refreshPlan } = usePlan();
+  const prefs = usePrefs();
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -185,18 +187,46 @@ export function ChatPanel({
     [setMessages],
   );
 
-  // défilement vers la dernière réponse
+  // Défilement automatique (comme dans Claude) : à chaque envoi on descend en bas, puis on suit
+  // la réponse pendant qu'elle s'écrit — sauf si l'utilisateur remonte lui-même pour relire.
+  const follow = useRef(true);
+  const toBottom = (smooth = false) =>
+    window.scrollTo({ top: document.documentElement.scrollHeight, behavior: smooth ? 'smooth' : 'auto' });
+
   useEffect(() => {
-    endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+    const atBottom = () => window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 120;
+    const up = () => (follow.current = false);
+    const onWheel = (e: WheelEvent) => e.deltaY < 0 && up();
+    const onKey = (e: KeyboardEvent) => ['ArrowUp', 'PageUp', 'Home'].includes(e.key) && up();
+    let touchY = 0;
+    const onTouchStart = (e: TouchEvent) => (touchY = e.touches[0]?.clientY ?? 0);
+    const onTouchMove = (e: TouchEvent) => (e.touches[0]?.clientY ?? 0) > touchY + 8 && up();
+    const onScroll = () => atBottom() && (follow.current = true); // revenu en bas : on suit de nouveau
+    window.addEventListener('wheel', onWheel, { passive: true });
+    window.addEventListener('keydown', onKey);
+    window.addEventListener('touchstart', onTouchStart, { passive: true });
+    window.addEventListener('touchmove', onTouchMove, { passive: true });
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', onWheel);
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener('touchstart', onTouchStart);
+      window.removeEventListener('touchmove', onTouchMove);
+      window.removeEventListener('scroll', onScroll);
+    };
+  }, []);
+
+  // nouveau message (envoi, réponse, conversation ouverte) : on descend
+  useEffect(() => {
+    follow.current = true;
+    requestAnimationFrame(() => toBottom(true));
   }, [messages.length]);
-  // pendant l'écriture, on suit le texte tant que l'utilisateur est en bas de page
+
+  // le texte grandit (flux, machine à écrire, carte, tableau) : on suit si l'utilisateur n'est pas remonté
   useEffect(() => {
     const el = listRef.current;
     if (!el || typeof ResizeObserver === 'undefined') return;
-    const ro = new ResizeObserver(() => {
-      const nearBottom = window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 260;
-      if (nearBottom) endRef.current?.scrollIntoView({ block: 'end' });
-    });
+    const ro = new ResizeObserver(() => follow.current && toBottom());
     ro.observe(el);
     return () => ro.disconnect();
   }, [messages.length > 0]);
@@ -402,7 +432,8 @@ export function ChatPanel({
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
+            const enter = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
+            if (enter && (prefs.enterSends || e.ctrlKey || e.metaKey)) {
               e.preventDefault();
               send();
             }
@@ -503,7 +534,7 @@ function MessageInner({
             ))}
           </div>
         )}
-        {m.text && <div className="max-w-[85%] rounded-3xl bg-white/[0.08] px-5 py-3 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
+        {m.text && <div data-chat-user className="max-w-[85%] rounded-3xl bg-white/[0.08] px-5 py-3 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
         {m.notes?.map((n) => (
           <p key={n} className="max-w-[85%] text-right text-xs text-mist">⚠ {n}</p>
         ))}
@@ -682,7 +713,8 @@ function FileIcon({ name }: { name: string }) {
  */
 function useTypewriter(full: string, enabled: boolean, receiving: boolean): string {
   const reduce = useReducedMotion();
-  const on = enabled && !reduce;
+  const { typewriter } = usePrefs();
+  const on = enabled && !reduce && typewriter;
   const [n, setN] = useState(on ? 0 : full.length);
   // position persistante : la boucle peut s'arrêter puis repartir sans recommencer au début
   const st = useRef({ pos: on ? 0 : full.length, raf: 0, last: 0, full, receiving });

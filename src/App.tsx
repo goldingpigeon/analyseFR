@@ -11,6 +11,7 @@ import { OfficialPanel } from './components/OfficialFetch';
 import { Landing } from './components/Landing';
 import { PricingModal } from './components/Pricing';
 import { AdminModal } from './components/Admin';
+import { SettingsModal } from './components/Settings';
 import { PlanProvider } from './lib/plan';
 import type { OfficialQuery } from './lib/officiel';
 import { useChatState, type AnalyzeTabular } from './components/Chat';
@@ -57,6 +58,7 @@ export default function App() {
   // Abonnements : fenêtre des formules, administration, retour du paiement Stripe
   const [pricing, setPricing] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [adminOpen, setAdminOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [toast, setToast] = useState<string | null>(() => {
     const r = new URLSearchParams(window.location.search).get('abonnement');
     if (!r) return null;
@@ -360,6 +362,24 @@ export default function App() {
           }}
           onOpenPricing={() => openPricing()}
           onOpenAdmin={() => setAdminOpen(true)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+        <SettingsModal
+          open={settingsOpen}
+          session={session}
+          onClose={() => setSettingsOpen(false)}
+          onOpenPricing={() => {
+            setSettingsOpen(false);
+            openPricing();
+          }}
+          onSignedOut={() => {
+            setSettingsOpen(false);
+            setShowWorkspace(false);
+          }}
+          onConversationsCleared={() => {
+            chat.startNew();
+            chat.refresh();
+          }}
         />
         {authDialog}
       </>,
