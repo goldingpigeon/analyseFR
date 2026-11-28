@@ -17,6 +17,12 @@ function groupOf(iso: string): string {
 
 export function Sidebar({ chat, onClose }: { chat: ChatState; onClose?: () => void }) {
   const [confirm, setConfirm] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
+  const [draft, setDraft] = useState('');
+  const commit = (id: string) => {
+    if (draft.trim()) chat.rename(id, draft);
+    setEditing(null);
+  };
   const groups: [string, typeof chat.list][] = [];
   for (const c of chat.list) {
     const g = groupOf(c.updated_at);
@@ -76,7 +82,26 @@ export function Sidebar({ chat, onClose }: { chat: ChatState; onClose?: () => vo
                         exit={{ opacity: 0, height: 0, transition: { duration: 0.18 } }}
                         className={`group relative rounded-xl ${active ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
                       >
-                        {confirm === c.id ? (
+                        {editing === c.id ? (
+                          <form
+                            className="flex items-center gap-1 px-1.5 py-1"
+                            onSubmit={(e) => {
+                              e.preventDefault();
+                              commit(c.id);
+                            }}
+                          >
+                            <input
+                              autoFocus
+                              value={draft}
+                              maxLength={120}
+                              onChange={(e) => setDraft(e.target.value)}
+                              onBlur={() => commit(c.id)}
+                              onKeyDown={(e) => e.key === 'Escape' && setEditing(null)}
+                              aria-label="Nouveau nom de la conversation"
+                              className="min-w-0 flex-1 rounded-lg border border-white/30 bg-black/60 px-2 py-1.5 text-sm text-white outline-none focus:border-white/70"
+                            />
+                          </form>
+                        ) : confirm === c.id ? (
                           <div className="flex items-center gap-2 px-3 py-2 text-xs">
                             <span className="flex-1 text-white">Supprimer ?</span>
                             <button
@@ -104,9 +129,27 @@ export function Sidebar({ chat, onClose }: { chat: ChatState; onClose?: () => vo
                               }}
                               title={c.title}
                               aria-current={active ? 'true' : undefined}
-                              className={`block w-full truncate rounded-xl py-2 pr-10 pl-3 text-left text-sm transition-colors disabled:opacity-50 ${active ? 'text-white' : 'text-mist group-hover:text-white'}`}
+                              onDoubleClick={() => {
+                                setDraft(c.title);
+                                setEditing(c.id);
+                              }}
+                              className={`block w-full truncate rounded-xl py-2 pr-16 pl-3 text-left text-sm transition-colors disabled:opacity-50 ${active ? 'text-white' : 'text-mist group-hover:text-white'}`}
                             >
                               {c.title}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setDraft(c.title);
+                                setEditing(c.id);
+                              }}
+                              aria-label={`Renommer « ${c.title} »`}
+                              title="Renommer"
+                              className="absolute top-1/2 right-9 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-mist opacity-100 transition hover:bg-white/10 hover:text-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                            >
+                              <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                                <path d="M13.5 3.5l3 3L7 16H4v-3l9.5-9.5z" />
+                              </svg>
                             </button>
                             <button
                               type="button"

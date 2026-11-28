@@ -84,13 +84,21 @@ export async function loadConversation(id: string): Promise<StoredMsg[]> {
 export async function saveConversation(id: string | null, messages: LiveMsg[]): Promise<string> {
   const payload = { title: titleFrom(messages), messages: serialize(messages), updated_at: new Date().toISOString() };
   if (id) {
-    const { error } = await db().update(payload).eq('id', id);
+    // le titre n'est fixé qu'à la création : un nom choisi par l'utilisateur n'est jamais écrasé
+    const { error } = await db().update({ messages: payload.messages, updated_at: payload.updated_at }).eq('id', id);
     if (error) fail(error);
     return id;
   }
   const { data, error } = await db().insert(payload).select('id').single();
   if (error) fail(error);
   return data!.id as string;
+}
+
+export async function renameConversation(id: string, title: string): Promise<void> {
+  const clean = title.replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (!clean) return;
+  const { error } = await db().update({ title: clean }).eq('id', id);
+  if (error) fail(error);
 }
 
 export async function deleteConversation(id: string): Promise<void> {

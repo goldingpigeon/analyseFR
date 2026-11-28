@@ -4,7 +4,7 @@ import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { askAssistant, isTabular, prepareFile, type ApiMsg, type Part } from '../lib/ai';
 import { fmtBytes } from '../lib/fr';
-import { deleteConversation, HistoryError, listConversations, loadConversation, saveConversation, type ConvSummary } from '../lib/history';
+import { deleteConversation, HistoryError, listConversations, loadConversation, renameConversation, saveConversation, type ConvSummary } from '../lib/history';
 import { Quark } from './Quark';
 import { OfficialFetchCard } from './OfficialFetch';
 import { parseAction, stripAction, type OfficialQuery } from '../lib/officiel';
@@ -106,6 +106,18 @@ export function useChatState(userId: string | null) {
   );
 
   /** Enregistre la conversation après chaque réponse. */
+  const rename = useCallback(async (id: string, title: string) => {
+    const t = title.replace(/\s+/g, ' ').trim();
+    if (!t) return;
+    setList((l) => l.map((c) => (c.id === id ? { ...c, title: t } : c))); // affichage immédiat
+    try {
+      await renameConversation(id, t);
+    } catch (e) {
+      onError(e);
+      refresh();
+    }
+  }, [refresh]);
+
   const persist = useCallback(
     async (ms: ChatMsg[]) => {
       if (!userId || !ms.length) return;
@@ -125,7 +137,7 @@ export function useChatState(userId: string | null) {
 
   return {
     messages, setMessages, lastContext, convId, busy, setBusy, epoch,
-    list, listLoading, historyError, historyMissing, refresh, startNew, open, remove, persist,
+    list, listLoading, historyError, historyMissing, refresh, startNew, open, remove, rename, persist,
   };
 }
 export type ChatState = ReturnType<typeof useChatState>;
@@ -202,6 +214,53 @@ export function ChatPanel({
     });
   };
 
+  /** Historique au format Gemini (alternance utilisateur / modèle), terminé par le nouveau message. */
+  const buildHistory = (previous: ChatMsg[], parts: Part[]): ApiMsg[] => {
+    const history: ApiMsg[] = [];
+    for (const m of previous) {
+      if (m.role === 'user') history.push({ role: 'user', parts: m.parts ?? [{ text: m.text }] });
+      else if (m.status === 'done' && m.text) history.push({ role: 'model', parts: [{ text: m.text }] });
+    }
+    history.push({ role: 'user', parts });
+    for (let i = history.length - 1; i > 0; i--) {
+      if (history[i].role === history[i - 1].role) {
+        history[i - 1] = { role: history[i].role, parts: [...history[i - 1].parts, ...history[i].parts] };
+        history.splice(i, 1);
+      }
+    }
+    return history;
+  };
+
+  /** Envoie l'historique et affiche la réponse au fil de l'eau dans le message botId. */
+  const streamAnswer = async (botId: string, history: ApiMsg[]) => {
+    patch(botId, { phase: 'Réflexion…' });
+    abort.current = new AbortController();
+    await askAssistant(history, (delta) => patch(botId, (m) => ({ text: m.text + delta, status: 'streaming' })), abort.current.signal);
+    patch(botId, (m) => ({ status: 'done', text: m.text || "_(L'assistant n'a rien répondu.)_" }));
+  };
+
+  /** Régénère une réponse : la remplace par une nouvelle, à partir du même message. */
+  const regenerate = async (oldBotId: string) => {
+    if (busy) return;
+    const ms = messagesRef.current;
+    const idx = ms.findIndex((m) => m.id === oldBotId);
+    const user = ms[idx - 1];
+    if (idx < 1 || user?.role !== 'user') return;
+    const botId = uid();
+    setBusy(true);
+    setMessages([...ms.slice(0, idx), { id: botId, role: 'assistant', text: '', status: 'thinking', phase: 'Réflexion…', animate: true }]);
+    try {
+      await streamAnswer(botId, buildHistory(ms.slice(0, idx - 1), user.parts ?? [{ text: user.text }]));
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
+      else patch(botId, { status: 'error', text: (e as Error).message });
+    } finally {
+      abort.current = null;
+      setBusy(false);
+      setTimeout(() => persist(messagesRef.current), 0);
+    }
+  };
+
   const send = async () => {
     const question = draft.trim();
     if ((!question && !files.length) || busy) return;
@@ -242,32 +301,8 @@ export function ChatPanel({
       }
       parts.push({ text: question || 'Analyse ce(s) fichier(s) et résume ce qu’ils contiennent.' });
       patch(userId, { parts, notes: notes.length ? notes : undefined, downloads: downloads.length ? downloads : undefined });
-      patch(botId, { phase: 'Réflexion…' });
-
-      // 2. Historique au format Gemini
-      const history: ApiMsg[] = [];
-      for (const m of messagesRef.current) {
-        if (m.id === userId || m.id === botId) continue;
-        if (m.role === 'user') history.push({ role: 'user', parts: m.parts ?? [{ text: m.text }] });
-        else if (m.status === 'done' && m.text) history.push({ role: 'model', parts: [{ text: m.text }] });
-      }
-      // Gemini veut une alternance utilisateur / modèle : on fusionne les messages utilisateur consécutifs
-      history.push({ role: 'user', parts });
-      for (let i = history.length - 1; i > 0; i--) {
-        if (history[i].role === history[i - 1].role) {
-          history[i - 1] = { role: history[i].role, parts: [...history[i - 1].parts, ...history[i].parts] };
-          history.splice(i, 1);
-        }
-      }
-
-      // 3. Réponse en flux
-      abort.current = new AbortController();
-      await askAssistant(
-        history,
-        (delta) => patch(botId, (m) => ({ text: m.text + delta, status: 'streaming' })),
-        abort.current.signal,
-      );
-      patch(botId, (m) => ({ status: 'done', text: m.text || "_(L'assistant n'a rien répondu.)_" }));
+      // 2. Historique + 3. réponse en flux
+      await streamAnswer(botId, buildHistory(messagesRef.current.filter((m) => m.id !== userId && m.id !== botId), parts));
     } catch (e) {
       if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
       else patch(botId, { status: 'error', text: (e as Error).message });
@@ -281,6 +316,7 @@ export function ChatPanel({
   };
 
   const canSend = !busy && (draft.trim().length > 0 || files.length > 0);
+  const lastBotId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   return (
     <div className="w-full">
@@ -288,7 +324,13 @@ export function ChatPanel({
       {messages.length > 0 && (
         <div ref={listRef} className="mt-6 flex flex-col gap-6" aria-live="polite">
           {messages.map((m) => (
-            <Message key={m.id} m={m} analyzeTabular={analyzeTabular} onOpenFiles={onOpenFiles} />
+            <Message
+              key={m.id}
+              m={m}
+              analyzeTabular={analyzeTabular}
+              onOpenFiles={onOpenFiles}
+              onRegenerate={!busy && m.id === lastBotId ? () => regenerate(m.id) : undefined}
+            />
           ))}
           <div ref={endRef} />
         </div>
@@ -416,7 +458,17 @@ export function ChatPanel({
 
 /* ------------------------------------------------------------ Messages */
 
-function Message({ m, analyzeTabular, onOpenFiles }: { m: ChatMsg; analyzeTabular: AnalyzeTabular; onOpenFiles: (files: File[], query?: OfficialQuery) => void }) {
+function Message({
+  m,
+  analyzeTabular,
+  onOpenFiles,
+  onRegenerate,
+}: {
+  m: ChatMsg;
+  analyzeTabular: AnalyzeTabular;
+  onOpenFiles: (files: File[], query?: OfficialQuery) => void;
+  onRegenerate?: () => void;
+}) {
   if (m.role === 'user') {
     return (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex flex-col items-end gap-2">
@@ -471,6 +523,9 @@ function Message({ m, analyzeTabular, onOpenFiles }: { m: ChatMsg; analyzeTabula
               {visible}
             </ReactMarkdown>
             {m.status === 'stopped' && <p className="mt-2 text-xs text-mist">Réponse arrêtée.</p>}
+            {(m.status === 'done' || m.status === 'stopped') && !typing && m.text && (
+              <AnswerActions text={stripAction(m.text)} onRegenerate={onRegenerate} />
+            )}
             {action && m.status === 'done' && !typing && (
               <OfficialFetchCard id={m.id} query={action.query} autoStart={!!m.animate} analyzeTabular={analyzeTabular} onOpenFiles={onOpenFiles} />
             )}
@@ -504,6 +559,58 @@ function ExcelTable({ children }: { children?: React.ReactNode }) {
   );
 }
 const TABLE_WITH_EXCEL = { table: ExcelTable };
+
+/** Barre d'actions sous une réponse : copier, PDF, Word, régénérer. */
+function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+  const [copied, setCopied] = useState(false);
+  const [making, setMaking] = useState<'pdf' | 'docx' | null>(null);
+  const [failed, setFailed] = useState<string | null>(null);
+  const make = async (kind: 'pdf' | 'docx') => {
+    setMaking(kind);
+    setFailed(null);
+    try {
+      const d = await import('../lib/documents');
+      await (kind === 'pdf' ? d.downloadPdf(text) : d.downloadDocx(text));
+    } catch (e) {
+      console.error(e);
+      setFailed('Le document n’a pas pu être créé.');
+    } finally {
+      setMaking(null);
+    }
+  };
+  const btn = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-mist transition hover:bg-white/10 hover:text-white disabled:opacity-50';
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-1" aria-label="Actions sur la réponse">
+      <button
+        type="button"
+        className={btn}
+        onClick={async () => {
+          try {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1600);
+          } catch {
+            setFailed('Copie impossible dans ce navigateur.');
+          }
+        }}
+      >
+        {copied ? '✓ Copié' : '⧉ Copier'}
+      </button>
+      <button type="button" className={btn} disabled={!!making} onClick={() => make('pdf')}>
+        {making === 'pdf' ? 'Création du PDF…' : '⬇ PDF'}
+      </button>
+      <button type="button" className={btn} disabled={!!making} onClick={() => make('docx')}>
+        {making === 'docx' ? 'Création du Word…' : '⬇ Word'}
+      </button>
+      {onRegenerate && (
+        <button type="button" className={btn} onClick={onRegenerate}>
+          ↻ Régénérer
+        </button>
+      )}
+      {failed && <span className="text-xs text-red-200">{failed}</span>}
+    </div>
+  );
+}
 
 function FileIcon({ name }: { name: string }) {
   const ext = (name.split('.').pop() || '').slice(0, 4).toUpperCase();
