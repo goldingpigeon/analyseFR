@@ -46,6 +46,16 @@ ctx.onmessage = async (e: MessageEvent<WorkerIn>) => {
   }
 };
 
+/** Colonnes reconnues ; pour les locaux non résidentiels, la surface utile est celle des locaux (SURF_LOC_CREEE). */
+function mappingFor(headers: string[], kind: string): Mapping {
+  const m = detectColumns(headers);
+  if (kind === 'Locaux non résidentiels') {
+    const i = headers.findIndex((h) => h.trim().toUpperCase() === 'SURF_LOC_CREEE');
+    if (i >= 0) m.surf = i;
+  }
+  return m;
+}
+
 const isXlsx = (f: File) => /\.(xlsx|xls|xlsm)$/i.test(f.name);
 
 /* ---------------------------------------------------------------- Inspection */
@@ -60,7 +70,7 @@ async function inspect(id: string, file: File): Promise<InspectResult> {
     return {
       type: 'inspected', id, format: 'xlsx', headers, kind, encoding: 'Excel', delimiter: '',
       sample: rows.slice(1, 6).map((r) => r.map((c) => String(c ?? ''))),
-      mapping: detectColumns(headers),
+      mapping: mappingFor(headers, kind),
     };
   }
 
@@ -78,7 +88,7 @@ async function inspect(id: string, file: File): Promise<InspectResult> {
   return {
     type: 'inspected', id, format: 'csv', headers, encoding, delimiter, kind,
     sample: parsed.slice(1, 6),
-    mapping: detectColumns(headers),
+    mapping: mappingFor(headers, kind),
   };
 }
 

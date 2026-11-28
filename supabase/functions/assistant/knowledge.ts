@@ -60,7 +60,7 @@ Les fichiers contiennent toute la France depuis 2013. Ils sont lourds (locaux no
 permis d'aménager ≈ 34 Mo, permis de démolir ≈ 57 Mo), mais l'outil de filtrage les traite en une à deux minutes sur l'ordinateur,
 sans rien envoyer sur Internet.
 Page du jeu de données (téléchargements) : https://www.data.gouv.fr/datasets/689c42fa521ccf80ce954f83/
-Dans CETTE application, l'outil de filtrage est « l'espace de travail » : on y dépose le fichier CSV ou Excel, on règle les filtres,
+Dans CETTE application, le plus simple est de demander les permis directement dans le chat (récupération automatique depuis la base officielle), ou d'utiliser « Récupérer les permis officiels » dans l'espace de travail. L'outil de filtrage des fichiers complets est « l'espace de travail » : on y dépose le fichier CSV ou Excel, on règle les filtres,
 on lance la recherche et on exporte pour Excel.
 Procédure :
 1. Télécharger le fichier voulu (commencer par les locaux non résidentiels).

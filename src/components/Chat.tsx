@@ -6,6 +6,8 @@ import { askAssistant, isTabular, prepareFile, type ApiMsg, type Part } from '..
 import { fmtBytes } from '../lib/fr';
 import { deleteConversation, HistoryError, listConversations, loadConversation, saveConversation, type ConvSummary } from '../lib/history';
 import { Quark } from './Quark';
+import { OfficialFetchCard } from './OfficialFetch';
+import { parseAction, stripAction, type OfficialQuery } from '../lib/officiel';
 import { exportResultsByDate, exportRows } from '../lib/export';
 import type { Results } from '../lib/types';
 import { fmtInt } from '../lib/fr';
@@ -139,10 +141,13 @@ export function ChatPanel({
   chat,
   analyzeTabular,
   workspaceContext,
+  onOpenFiles,
 }: {
   chat: ChatState;
   analyzeTabular: AnalyzeTabular;
   workspaceContext: string | null;
+  /** Ouvre des fichiers (permis officiels récupérés) dans l'espace de travail. */
+  onOpenFiles: (files: File[], query?: OfficialQuery) => void;
 }) {
   const { messages, setMessages, lastContext, busy, setBusy, persist } = chat;
   const [draft, setDraft] = useState('');
@@ -283,7 +288,7 @@ export function ChatPanel({
       {messages.length > 0 && (
         <div ref={listRef} className="mt-6 flex flex-col gap-6" aria-live="polite">
           {messages.map((m) => (
-            <Message key={m.id} m={m} />
+            <Message key={m.id} m={m} analyzeTabular={analyzeTabular} onOpenFiles={onOpenFiles} />
           ))}
           <div ref={endRef} />
         </div>
@@ -411,7 +416,7 @@ export function ChatPanel({
 
 /* ------------------------------------------------------------ Messages */
 
-function Message({ m }: { m: ChatMsg }) {
+function Message({ m, analyzeTabular, onOpenFiles }: { m: ChatMsg; analyzeTabular: AnalyzeTabular; onOpenFiles: (files: File[], query?: OfficialQuery) => void }) {
   if (m.role === 'user') {
     return (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex flex-col items-end gap-2">
@@ -447,6 +452,9 @@ function Message({ m }: { m: ChatMsg }) {
   const active = m.status === 'thinking' || m.status === 'streaming';
   const shown = useTypewriter(m.text, !!m.animate && m.status !== 'error', m.status === 'thinking' || m.status === 'streaming');
   const typing = shown.length < m.text.length;
+  // action « récupérer les permis officiels » écrite par l'assistant (masquée dans le texte)
+  const action = parseAction(m.text);
+  const visible = stripAction(shown);
   return (
     <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex gap-3 sm:gap-4">
       <div className="mt-0.5 shrink-0">
@@ -460,9 +468,12 @@ function Message({ m }: { m: ChatMsg }) {
         ) : (
           <div className={`md-body ${m.status === 'streaming' || typing ? 'is-streaming' : ''}`}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={typing || active ? undefined : TABLE_WITH_EXCEL}>
-              {shown}
+              {visible}
             </ReactMarkdown>
             {m.status === 'stopped' && <p className="mt-2 text-xs text-mist">Réponse arrêtée.</p>}
+            {action && m.status === 'done' && !typing && (
+              <OfficialFetchCard id={m.id} query={action.query} autoStart={!!m.animate} analyzeTabular={analyzeTabular} onOpenFiles={onOpenFiles} />
+            )}
           </div>
         )}
       </div>

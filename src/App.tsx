@@ -7,6 +7,8 @@ import { FileCard, type FileEntry } from './components/FileCard';
 import { defaultFilters, FiltersPanel, PRESETS, type FilterState } from './components/FiltersPanel';
 import { AuthDialog, type AuthMode } from './components/AuthDialog';
 import { HomeGreeting } from './components/HomeGreeting';
+import { OfficialPanel } from './components/OfficialFetch';
+import type { OfficialQuery } from './lib/officiel';
 import { useChatState, type AnalyzeTabular } from './components/Chat';
 import { statsForAI } from './lib/aiContext';
 import { fileAsText } from './lib/ai';
@@ -151,6 +153,16 @@ export default function App() {
   const inspecting = files.some((f) => f.status === 'inspecting');
 
   /* ---------------- Recherche */
+  // Fichiers officiels récupérés : lancer la recherche dès que leurs colonnes sont lues
+  const [autoLaunch, setAutoLaunch] = useState(false);
+  const openFiles = (list: File[], q?: OfficialQuery) => {
+    // depuis le chat : l'espace de travail reprend les filtres de la demande
+    if (q) setFilters({ from: q.from ?? '', to: '', communes: q.communes.join(', '), deps: q.deps.join(', '), preset: null });
+    addFiles(list);
+    setShowWorkspace(true);
+    setAutoLaunch(true);
+  };
+
   const launch = () => {
     setFilterError(null);
     setNotice(null);
@@ -251,6 +263,15 @@ export default function App() {
     [results],
   );
 
+  useEffect(() => {
+    if (!autoLaunch || running) return;
+    if (files.length && !inspecting && ready.length) {
+      setAutoLaunch(false);
+      launch();
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoLaunch, files, inspecting, running]);
+
   const authDialog = (
     <AuthDialog
       open={authOpen || recovery}
@@ -270,6 +291,7 @@ export default function App() {
           prenom={firstName(session)}
           email={session.user.email ?? ''}
           onOpenWorkspace={() => setShowWorkspace(true)}
+          onOpenFiles={openFiles}
           chat={chat}
           analyzeTabular={analyzeTabular}
           workspaceContext={workspaceContext}
@@ -358,6 +380,12 @@ export default function App() {
           <section aria-labelledby="t-files" className="flex flex-col gap-4">
             <h2 id="t-files" className="sr-only">Fichiers</h2>
             <DropZone onFiles={addFiles} compact={files.length > 0} />
+            <OfficialPanel
+              communes={parseCodeList(filters.communes, 'commune').filter((c) => /^(\d{5}|2[AB]\d{3})$/.test(c))}
+              deps={parseCodeList(filters.deps, 'dep')}
+              from={filters.from}
+              onFiles={openFiles}
+            />
             {!files.length && (
               <div className="flex flex-wrap items-center justify-center gap-x-3 gap-y-2 text-center text-sm text-mist">
                 <span>Pas de fichier sous la main ?</span>

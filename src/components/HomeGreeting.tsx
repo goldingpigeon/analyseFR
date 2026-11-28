@@ -4,6 +4,7 @@ import { ChatPanel, type AnalyzeTabular, type ChatState } from './Chat';
 import { Sidebar } from './Sidebar';
 import { Quark } from './Quark';
 import { pickGreeting } from '../lib/greetings';
+import type { OfficialQuery } from '../lib/officiel';
 
 /** Accueil après connexion : historique à gauche, message d'accueil varié et chat. */
 export function HomeGreeting({
@@ -13,6 +14,7 @@ export function HomeGreeting({
   chat,
   analyzeTabular,
   workspaceContext,
+  onOpenFiles,
   onSample,
   onPreset,
   onSignOut,
@@ -23,6 +25,7 @@ export function HomeGreeting({
   chat: ChatState;
   analyzeTabular: AnalyzeTabular;
   workspaceContext: string | null;
+  onOpenFiles: (files: File[], query?: OfficialQuery) => void;
   onSample: () => void;
   onPreset: (id: string) => void;
   onSignOut: () => void;
@@ -177,7 +180,7 @@ export function HomeGreeting({
                 )}
               </AnimatePresence>
 
-              <ChatPanel chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} />
+              <ChatPanel chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} onOpenFiles={onOpenFiles} />
 
               {!chatting && (
                 <motion.div
