@@ -3,6 +3,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import { ChatPanel, type AnalyzeTabular, type ChatState } from './Chat';
 import { Sidebar } from './Sidebar';
 import { Quark } from './Quark';
+import { PLANS, usePlan } from '../lib/plan';
 import { pickGreeting } from '../lib/greetings';
 import type { OfficialQuery } from '../lib/officiel';
 
@@ -18,6 +19,8 @@ export function HomeGreeting({
   onSample,
   onPreset,
   onSignOut,
+  onOpenPricing,
+  onOpenAdmin,
 }: {
   prenom: string;
   email: string;
@@ -29,7 +32,10 @@ export function HomeGreeting({
   onSample: () => void;
   onPreset: (id: string) => void;
   onSignOut: () => void;
+  onOpenPricing: () => void;
+  onOpenAdmin: () => void;
 }) {
+  const { plan, status } = usePlan();
   const [menu, setMenu] = useState(false);
   const [sideOpen, setSideOpen] = useState(true); // ordinateur : panneau visible
   const [drawer, setDrawer] = useState(false); // téléphone : panneau en tiroir
@@ -125,6 +131,9 @@ export function HomeGreeting({
               >
                 <span className="grid size-8 place-items-center rounded-full bg-white font-semibold text-black">{initiale}</span>
                 <span className="max-w-[10rem] truncate">{prenom || email}</span>
+                <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${plan === 'free' ? 'border border-white/20 text-mist' : 'bg-white text-black'}`}>
+                  {PLANS[plan].name}
+                </span>
               </button>
               {menu && (
                 <motion.div
@@ -134,6 +143,30 @@ export function HomeGreeting({
                   className="absolute right-0 z-20 mt-2 w-64 rounded-2xl border border-white/15 bg-[#101010] p-2 shadow-2xl"
                 >
                   <p className="truncate px-3 py-2 text-xs text-mist">{email}</p>
+                  <button
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false);
+                      onOpenPricing();
+                    }}
+                    className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
+                  >
+                    Mon abonnement <span className="text-xs text-mist">{PLANS[plan].name}</span>
+                  </button>
+                  {status.is_admin && (
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMenu(false);
+                        onOpenAdmin();
+                      }}
+                      className="w-full rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
+                    >
+                      Administration
+                    </button>
+                  )}
                   <button type="button" role="menuitem" onClick={onSignOut} className="w-full rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10">
                     Se déconnecter
                   </button>

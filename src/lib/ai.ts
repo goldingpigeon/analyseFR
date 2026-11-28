@@ -41,7 +41,7 @@ export async function askAssistant(messages: ApiMsg[], onDelta: (text: string) =
   if (!res.ok || !res.body) {
     if (res.status === 404) throw new Error("L'assistant n'est pas encore installé (fonction Supabase « assistant » introuvable).");
     const body = await res.json().catch(() => null);
-    throw new Error(body?.error || body?.message || `L'assistant a renvoyé une erreur (${res.status}).`);
+    throw Object.assign(new Error(body?.error || body?.message || `L'assistant a renvoyé une erreur (${res.status}).`), { code: body?.code as string | undefined });
   }
   const reader = res.body.getReader();
   const dec = new TextDecoder();

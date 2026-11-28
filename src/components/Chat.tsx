@@ -6,6 +6,8 @@ import { askAssistant, isTabular, prepareFile, type ApiMsg, type Part } from '..
 import { fmtBytes } from '../lib/fr';
 import { deleteConversation, HistoryError, listConversations, loadConversation, renameConversation, saveConversation, type ConvSummary } from '../lib/history';
 import { Quark } from './Quark';
+import { PlanBadge } from './Pricing';
+import { PLANS, usePlan } from '../lib/plan';
 import { OfficialFetchCard } from './OfficialFetch';
 import { parseAction, stripAction, type OfficialQuery } from '../lib/officiel';
 import { exportResultsByDate, exportRows } from '../lib/export';
@@ -25,6 +27,8 @@ export interface ChatMsg {
   phase?: string;
   /** Réponse reçue pendant cette session : affichée avec l'effet machine à écrire. */
   animate?: boolean;
+  /** Limite de messages du jour atteinte (bouton « Voir les formules »). */
+  limit?: boolean;
   /** Permis analysés pendant cette session, téléchargeables en Excel (non enregistrés dans l'historique). */
   downloads?: { label: string; results: Results }[];
 }
@@ -162,6 +166,7 @@ export function ChatPanel({
   onOpenFiles: (files: File[], query?: OfficialQuery) => void;
 }) {
   const { messages, setMessages, lastContext, busy, setBusy, persist } = chat;
+  const { refresh: refreshPlan } = usePlan();
   const [draft, setDraft] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
@@ -253,11 +258,12 @@ export function ChatPanel({
       await streamAnswer(botId, buildHistory(ms.slice(0, idx - 1), user.parts ?? [{ text: user.text }]));
     } catch (e) {
       if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
-      else patch(botId, { status: 'error', text: (e as Error).message });
+      else patch(botId, { status: 'error', text: (e as Error).message, limit: (e as { code?: string }).code === 'limit' });
     } finally {
       abort.current = null;
       setBusy(false);
       setTimeout(() => persist(messagesRef.current), 0);
+      refreshPlan(); // compteur de messages du jour
     }
   };
 
@@ -305,13 +311,14 @@ export function ChatPanel({
       await streamAnswer(botId, buildHistory(messagesRef.current.filter((m) => m.id !== userId && m.id !== botId), parts));
     } catch (e) {
       if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
-      else patch(botId, { status: 'error', text: (e as Error).message });
+      else patch(botId, { status: 'error', text: (e as Error).message, limit: (e as { code?: string }).code === 'limit' });
     } finally {
       abort.current = null;
       setBusy(false);
       textarea.current?.focus();
       // enregistrement dans l'historique, une fois l'état à jour
       setTimeout(() => persist(messagesRef.current), 0);
+      refreshPlan(); // compteur de messages du jour
     }
   };
 
@@ -448,6 +455,7 @@ export function ChatPanel({
           }}
         />
       </motion.div>
+      <UsageLine />
       <p className="mt-3 text-center text-[11px] leading-5 text-mist/80">
         L'assistant peut se tromper : vérifiez les chiffres importants. Les fichiers CSV et Excel de permis sont analysés sur votre appareil ;
         seuls des totaux sont envoyés. Les autres fichiers joints sont envoyés au service d'IA (Google Gemini).
@@ -458,12 +466,24 @@ export function ChatPanel({
 
 /* ------------------------------------------------------------ Messages */
 
-function Message({
+function Message(props: {
+  m: ChatMsg;
+  analyzeTabular: AnalyzeTabular;
+  onOpenFiles: (files: File[], query?: OfficialQuery) => void;
+  onRegenerate?: () => void;
+}) {
+  const { need } = usePlan();
+  return <MessageInner {...props} need={need} />;
+}
+
+function MessageInner({
+  need,
   m,
   analyzeTabular,
   onOpenFiles,
   onRegenerate,
 }: {
+  need: (f: 'docs') => boolean;
   m: ChatMsg;
   analyzeTabular: AnalyzeTabular;
   onOpenFiles: (files: File[], query?: OfficialQuery) => void;
@@ -491,7 +511,7 @@ function Message({
           <button
             key={d.label}
             type="button"
-            onClick={() => exportResultsByDate(d.results, `permis_${d.label}.csv`)}
+            onClick={() => need('docs') && exportResultsByDate(d.results, `permis_${d.label}.csv`)}
             className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85"
           >
             ⬇ Télécharger les {fmtInt(d.results.code.length)} permis en Excel
@@ -516,7 +536,10 @@ function Message({
         {m.status === 'thinking' && !m.text ? (
           <p className="thinking-text pt-0.5 text-[15px]">{m.phase || 'Réflexion…'}</p>
         ) : m.status === 'error' ? (
-          <p role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">{m.text}</p>
+          <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+            {m.text}
+            {m.limit && <LimitButton />}
+          </div>
         ) : (
           <div className={`md-body ${m.status === 'streaming' || typing ? 'is-streaming' : ''}`}>
             <ReactMarkdown remarkPlugins={[remarkGfm]} components={typing || active ? undefined : TABLE_WITH_EXCEL}>
@@ -539,7 +562,9 @@ function Message({
 /** Tableaux des réponses : bouton « Excel » pour télécharger le tableau tel qu'il est affiché. */
 function ExcelTable({ children }: { children?: React.ReactNode }) {
   const ref = useRef<HTMLTableElement>(null);
+  const { need } = usePlan();
   const save = () => {
+    if (!need('docs')) return;
     const rows = Array.from(ref.current?.querySelectorAll('tr') ?? []).map((tr) =>
       Array.from(tr.querySelectorAll('th,td')).map((c) => (c as HTMLElement).innerText),
     );
@@ -565,7 +590,9 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
   const [copied, setCopied] = useState(false);
   const [making, setMaking] = useState<'pdf' | 'docx' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const { need, can } = usePlan();
   const make = async (kind: 'pdf' | 'docx') => {
+    if (!need('docs')) return;
     setMaking(kind);
     setFailed(null);
     try {
@@ -598,9 +625,11 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
       </button>
       <button type="button" className={btn} disabled={!!making} onClick={() => make('pdf')}>
         {making === 'pdf' ? 'Création du PDF…' : '⬇ PDF'}
+        {!can('docs') && <PlanBadge plan="pro" />}
       </button>
       <button type="button" className={btn} disabled={!!making} onClick={() => make('docx')}>
         {making === 'docx' ? 'Création du Word…' : '⬇ Word'}
+        {!can('docs') && <PlanBadge plan="pro" />}
       </button>
       {onRegenerate && (
         <button type="button" className={btn} onClick={onRegenerate}>
@@ -609,6 +638,36 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
       )}
       {failed && <span className="text-xs text-red-200">{failed}</span>}
     </div>
+  );
+}
+
+/** Bouton « Voir les formules » quand la limite du jour est atteinte. */
+function LimitButton() {
+  const { openPricing } = usePlan();
+  return (
+    <button type="button" onClick={() => openPricing()} className="mt-2 block rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black hover:bg-white/85">
+      Voir les formules
+    </button>
+  );
+}
+
+/** « 3 / 10 messages aujourd'hui » sous la zone de saisie (formules Gratuit et Pro). */
+function UsageLine() {
+  const { plan, status, openPricing } = usePlan();
+  if (plan === 'max' || status.setupMissing) return null;
+  const limit = PLANS[plan].messages;
+  return (
+    <p className="mt-2 text-center text-[11px] text-mist">
+      {status.used_today} / {limit} messages aujourd’hui
+      {plan === 'free' && (
+        <>
+          {' · '}
+          <button type="button" onClick={() => openPricing()} className="text-white underline decoration-white/30 underline-offset-2">
+            Passer à Pro
+          </button>
+        </>
+      )}
+    </p>
   );
 }
 

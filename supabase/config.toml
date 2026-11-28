@@ -1,6 +1,15 @@
-# Configuration minimale pour déployer la fonction « assistant » depuis GitHub Actions.
+# Configuration minimale pour déployer les fonctions depuis GitHub Actions.
+# Chaque fonction vérifie elle-même l'utilisateur ; le webhook Stripe vérifie la signature Stripe.
 project_id = "permis-construire"
 
 [functions.assistant]
-# La fonction vérifie elle-même que l'utilisateur est connecté.
+verify_jwt = false
+
+[functions.stripe-checkout]
+verify_jwt = false
+
+[functions.stripe-portal]
+verify_jwt = false
+
+[functions.stripe-webhook]
 verify_jwt = false

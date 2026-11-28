@@ -7,6 +7,8 @@ import { isoToDateInt } from '../lib/normalize';
 import type { Results } from '../lib/types';
 import type { AnalyzeTabular } from './Chat';
 import { Quark } from './Quark';
+import { PlanBadge } from './Pricing';
+import { FEATURE_TEXT, usePlan, type Feature } from '../lib/plan';
 
 /** Récupérations déjà lancées (évite de relancer quand la carte réapparaît). */
 const started = new Set<string>();
@@ -33,8 +35,13 @@ export function OfficialFetchCard({
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<{ f: OfficialFile; results: Results }[]>([]);
   const abort = useRef<AbortController | null>(null);
+  const { can, openPricing } = usePlan();
+  // une commune : Pro ; plusieurs communes ou un département : Max
+  const feature: Feature = query.deps.length || query.communes.length > 1 ? 'depts' : 'fetch';
+  const allowed = can(feature);
 
   const run = async () => {
+    if (!allowed) return openPricing(FEATURE_TEXT[feature]);
     started.add(id);
     setState('running');
     setError(null);
@@ -60,7 +67,7 @@ export function OfficialFetchCard({
   };
 
   useEffect(() => {
-    if (autoStart && !started.has(id)) run();
+    if (autoStart && allowed && !started.has(id)) run();
     return () => abort.current?.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -85,9 +92,11 @@ export function OfficialFetchCard({
             {query.from ? ` · depuis le ${fmtDate(isoToDateInt(query.from))}` : ' · toutes dates (depuis 2013)'} · source : ministère (Sitadel)
           </p>
 
+          {state === 'idle' && !allowed && <p className="mt-3 text-sm text-mist">{FEATURE_TEXT[feature]}</p>}
           {state === 'idle' && (
             <button type="button" onClick={run} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85">
-              Récupérer les permis
+              {allowed ? 'Récupérer les permis' : 'Voir les formules'}
+              {!allowed && <PlanBadge plan={feature === 'depts' ? 'max' : 'pro'} />}
             </button>
           )}
           {state === 'running' && <p className="thinking-text mt-3 text-sm">{step || 'Connexion à la base officielle…'}</p>}
@@ -151,8 +160,11 @@ export function OfficialPanel({
   const [step, setStep] = useState('');
   const [error, setError] = useState<string | null>(null);
 
+  const { need, can } = usePlan();
+  const feature: Feature = deps.length || communes.length > 1 ? 'depts' : 'fetch';
   const go = async () => {
     setError(null);
+    if (!need(feature)) return;
     if (!types.length) {
       setError('Choisissez au moins un type de fichier.');
       return;
@@ -201,6 +213,7 @@ export function OfficialPanel({
           className="rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85 disabled:opacity-50"
         >
           {busy ? 'Récupération…' : 'Récupérer les permis officiels'}
+          {!busy && !can(feature) && <PlanBadge plan={feature === 'depts' ? 'max' : 'pro'} />}
         </button>
         {busy && <span className="thinking-text text-xs">{step}</span>}
         {!busy && !communes.length && !deps.length && <span className="text-xs text-mist">Indiquez d'abord une commune ou un département ci-dessous.</span>}

@@ -114,6 +114,27 @@ La clé reste dans Supabase ; seuls les utilisateurs connectés peuvent appeler 
 - **Google** : Supabase → **Authentication → Sign In / Providers → Google**, avec un identifiant
   OAuth créé dans Google Cloud (URI de redirection : `https://<projet>.supabase.co/auth/v1/callback`).
 
+## Abonnements (Gratuit / Pro / Max)
+
+| | Gratuit | Pro (5 €/mois) | Max (15 €/mois) |
+|---|---|---|---|
+| Messages à l'assistant | 10 / jour | 100 / jour | illimités (1 000 / jour) |
+| Récupération automatique des permis | — | par commune | communes et départements |
+| Téléchargements Excel / PDF / Word depuis le chat | — | ✓ | ✓ |
+
+1. Supabase → **SQL Editor** : exécutez `supabase/migrations/20261129000000_abonnements.sql`,
+   puis la ligne indiquée tout en bas pour vous déclarer administrateur (avec votre adresse).
+2. Menu du compte → **Administration** : offrez Pro ou Max à une adresse e-mail.
+3. Paiements (Stripe) — quand vous êtes prêt :
+   - Stripe → Produits : créez « Pro » (5 €/mois) et « Max » (15 €/mois) ; notez les identifiants `price_…`.
+   - Stripe → Développeurs → Webhooks : point de terminaison
+     `https://<projet>.supabase.co/functions/v1/stripe-webhook`, événements `checkout.session.completed`,
+     `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
+   - Stripe → Paramètres → Portail client : activez-le (résiliation, changement de formule, factures).
+   - Supabase → Edge Functions → Secrets : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
+     `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX`.
+   Tant que ces secrets manquent, les boutons « Choisir Pro / Max » indiquent « bientôt disponible ».
+
 ## Où trouver les fichiers
 
 Sur data.gouv.fr, cherchez « Liste des permis de construire et autres autorisations

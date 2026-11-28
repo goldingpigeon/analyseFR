@@ -8,6 +8,10 @@ import { defaultFilters, FiltersPanel, PRESETS, type FilterState } from './compo
 import { AuthDialog, type AuthMode } from './components/AuthDialog';
 import { HomeGreeting } from './components/HomeGreeting';
 import { OfficialPanel } from './components/OfficialFetch';
+import { Landing } from './components/Landing';
+import { PricingModal } from './components/Pricing';
+import { AdminModal } from './components/Admin';
+import { PlanProvider } from './lib/plan';
 import type { OfficialQuery } from './lib/officiel';
 import { useChatState, type AnalyzeTabular } from './components/Chat';
 import { statsForAI } from './lib/aiContext';
@@ -50,6 +54,24 @@ export default function App() {
   const chat = useChatState(session?.user.id ?? null);
   // erreur éventuelle au retour de Google (lue une seule fois, au chargement)
   const [oauthError] = useState(() => (authEnabled ? takeAuthError() : null));
+  // Abonnements : fenêtre des formules, administration, retour du paiement Stripe
+  const [pricing, setPricing] = useState<{ open: boolean; reason?: string }>({ open: false });
+  const [adminOpen, setAdminOpen] = useState(false);
+  const [toast, setToast] = useState<string | null>(() => {
+    const r = new URLSearchParams(window.location.search).get('abonnement');
+    if (!r) return null;
+    window.history.replaceState(null, '', window.location.pathname);
+    return r === 'succes' ? 'Merci ! Votre abonnement est activé (cela peut prendre quelques secondes).' : 'Paiement annulé : aucun montant n’a été prélevé.';
+  });
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(null), 7000);
+    return () => clearTimeout(t);
+  }, [toast]);
+  useEffect(() => {
+    if (oauthError) setAuthOpen(true); // erreur au retour de Google : on la montre dans la fenêtre de connexion
+  }, [oauthError]);
+  const openPricing = (reason?: string) => setPricing({ open: true, reason });
   // Demandes du chat envoyées au même module de lecture que l'espace de travail
   const pendingInspect = useRef(new Map<string, (r: InspectResult) => void>());
   const pendingSearch = useRef(
@@ -276,6 +298,7 @@ export default function App() {
     <AuthDialog
       open={authOpen || recovery}
       mode={recovery ? 'nouveau' : authMode}
+      initialError={oauthError}
       onClose={() => setAuthOpen(false)}
       onDone={() => {
         setAuthOpen(false);
@@ -284,9 +307,33 @@ export default function App() {
     />
   );
 
+  /** Cadre commun : animations, formule de l'utilisateur, fenêtres Abonnement / Admin, message de confirmation. */
+  const shell = (node: React.ReactNode) => (
+    <MotionConfig reducedMotion="user">
+      <PlanProvider userId={session?.user.id ?? null} onOpenPricing={openPricing}>
+        {node}
+        <PricingModal open={pricing.open} reason={pricing.reason} onClose={() => setPricing({ open: false })} />
+        <AdminModal open={adminOpen} onClose={() => setAdminOpen(false)} />
+        <AnimatePresence>
+          {toast && (
+            <motion.div
+              role="status"
+              initial={{ opacity: 0, y: 20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: 20 }}
+              className="fixed inset-x-4 bottom-5 z-50 mx-auto max-w-md rounded-2xl border border-white/20 bg-[#111] px-5 py-3.5 text-center text-sm text-white shadow-2xl"
+            >
+              {toast}
+            </motion.div>
+          )}
+        </AnimatePresence>
+      </PlanProvider>
+    </MotionConfig>
+  );
+
   if (!showWorkspace && session) {
-    return (
-      <MotionConfig reducedMotion="user">
+    return shell(
+      <>
         <HomeGreeting
           prenom={firstName(session)}
           email={session.user.email ?? ''}
@@ -311,9 +358,11 @@ export default function App() {
             await signOut();
             setShowWorkspace(false);
           }}
+          onOpenPricing={() => openPricing()}
+          onOpenAdmin={() => setAdminOpen(true)}
         />
         {authDialog}
-      </MotionConfig>
+      </>,
     );
   }
 
@@ -326,51 +375,28 @@ export default function App() {
     );
   }
 
-  // Visiteur non connecté : directement l'écran de connexion
+  // Visiteur non connecté : page d'accueil animée (connexion dans une fenêtre)
   if (!showWorkspace && !session && authEnabled) {
-    return (
-      <MotionConfig reducedMotion="user">
-        <div className="landing-page flex min-h-dvh flex-col px-5 text-foam sm:px-8">
-          <header className="mx-auto flex w-full max-w-5xl items-center gap-3 border-b border-white/10 py-5">
-            <Quark active={false} size={30} />
-          </header>
-          <main className="flex flex-1 flex-col items-center justify-center py-10">
-            <motion.p
-              className="mb-6 max-w-md text-center text-sm leading-6 text-mist"
-              initial={{ opacity: 0, y: 8 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.5 }}
-            >
-              Connectez-vous pour discuter avec l’assistant et retrouver vos conversations.
-            </motion.p>
-            <motion.div className="w-full max-w-md" initial={{ opacity: 0, y: 16 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.5, delay: 0.1 }}>
-              <AuthDialog
-                inline
-                open
-                initialError={oauthError}
-                mode={recovery ? 'nouveau' : 'connexion'}
-                onClose={() => {}}
-                onDone={() => endRecovery()}
-              />
-            </motion.div>
-            <button
-              type="button"
-              onClick={() => setShowWorkspace(true)}
-              className="mt-6 text-sm text-mist underline decoration-white/25 underline-offset-4 transition hover:text-white"
-            >
-              Continuer sans compte (espace de travail local) →
-            </button>
-          </main>
-          <footer className="mx-auto w-full max-w-5xl border-t border-white/10 py-5 text-xs text-mist">
-            <span className="text-white">tamim k.</span> · 2026
-          </footer>
-        </div>
-      </MotionConfig>
+    return shell(
+      <>
+        <Landing
+          onSignIn={() => {
+            setAuthMode('connexion');
+            setAuthOpen(true);
+          }}
+          onSignUp={() => {
+            setAuthMode('inscription');
+            setAuthOpen(true);
+          }}
+          onWorkspace={() => setShowWorkspace(true)}
+        />
+        {authDialog}
+      </>,
     );
   }
 
-  return (
-    <MotionConfig reducedMotion="user">
+  return shell(
+    <>
       <Bubbles />
       <div className="mx-auto flex min-h-dvh max-w-6xl flex-col gap-6 px-4 pb-6 sm:gap-8 sm:px-6">
         <Header onHome={() => setShowWorkspace(false)} />
@@ -539,6 +565,6 @@ export default function App() {
           <span className="text-white">tamim k.</span>
         </footer>
       </div>
-    </MotionConfig>
+    </>,
   );
 }

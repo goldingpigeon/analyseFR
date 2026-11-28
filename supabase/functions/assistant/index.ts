@@ -8,6 +8,7 @@
 //   AI_MODEL         (facultatif) nom de modèle à forcer
 
 import { CREATOR, KNOWLEDGE } from './knowledge.ts';
+import { admin, LIMITS, type Plan } from '../_shared/common.ts';
 
 const CORS = {
   'Access-Control-Allow-Origin': '*',
@@ -76,6 +77,27 @@ Deno.serve(async (req) => {
   }
 });
 
+/**
+ * Compte le message et dit s'il dépasse la limite du jour.
+ * Si les tables d'abonnement n'existent pas encore (script SQL non exécuté), personne n'est bloqué.
+ */
+async function useQuota(uid: string, email: string): Promise<{ plan: Plan; limit: number; blocked: boolean } | null> {
+  const db = admin();
+  if (!db) return null;
+  try {
+    const [{ data: plan, error: e1 }, { data: used, error: e2 }] = await Promise.all([
+      db.rpc('effective_plan', { uid, mail: email }),
+      db.rpc('use_message', { uid }),
+    ]);
+    if (e1 || e2) throw new Error((e1 ?? e2)!.message);
+    const p = (['free', 'pro', 'max'].includes(plan) ? plan : 'free') as Plan;
+    return { plan: p, limit: LIMITS[p], blocked: Number(used) > LIMITS[p] };
+  } catch (e) {
+    console.error('Quota indisponible (script SQL des abonnements exécuté ?)', e);
+    return null;
+  }
+}
+
 async function handle(req: Request): Promise<Response> {
   const deadline = Date.now() + BUDGET_MS;
 
@@ -86,6 +108,19 @@ async function handle(req: Request): Promise<Response> {
   if (!auth.startsWith('Bearer ') || !supabaseUrl) return json(401, { error: 'Connectez-vous pour utiliser l’assistant.' });
   const who = await timed(fetch(`${supabaseUrl}/auth/v1/user`, { headers: { Authorization: auth, apikey: anonKey } }), 8_000);
   if (!who?.ok) return json(401, { error: 'Session expirée : reconnectez-vous.' });
+  const me = await who.json().catch(() => null);
+
+  // 1 bis. Formule et limite de messages du jour
+  const quota = me?.id ? await useQuota(me.id, me.email ?? '') : null;
+  if (quota?.blocked) {
+    const next = quota.plan === 'free' ? 'Passez à Pro (100 messages par jour)' : quota.plan === 'pro' ? 'Passez à Max (messages illimités)' : 'Réessayez demain';
+    return json(429, {
+      code: 'limit',
+      plan: quota.plan,
+      limit: quota.limit,
+      error: `Vous avez utilisé vos ${quota.limit} messages d'aujourd'hui (formule ${quota.plan === 'free' ? 'Gratuite' : quota.plan === 'pro' ? 'Pro' : 'Max'}). ${next}, ou revenez demain.`,
+    });
+  }
 
   // 2. Lire la conversation
   let messages: Msg[];
