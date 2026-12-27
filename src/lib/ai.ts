@@ -107,14 +107,16 @@ export async function prepareFile(file: File): Promise<Prepared> {
   const mime = file.type || EXT_MIME[ext] || '';
   const header = { text: `Fichier joint : « ${file.name} » (${Math.round(file.size / 1024)} Ko).` };
 
-  if (INLINE_MIME.test(mime)) {
+  const isText = mime.startsWith('text/') || TEXT_EXT.test(file.name) || mime === 'application/json' || mime === 'application/xml';
+  // le texte d'abord : certains navigateurs prennent un fichier .ts pour une vidéo
+  if (!isText && INLINE_MIME.test(mime)) {
     if (file.size > MAX_INLINE_BYTES) {
       return { parts: [{ text: `${header.text} Trop volumineux pour être envoyé (maximum 15 Mo).` }], note: `« ${file.name} » dépasse 15 Mo : l'assistant ne pourra pas le lire.` };
     }
     return { parts: [header, { inlineData: { mimeType: mime, data: await toBase64(file) } }] };
   }
 
-  if (mime.startsWith('text/') || TEXT_EXT.test(file.name) || mime === 'application/json' || mime === 'application/xml') {
+  if (isText) {
     let text = await file.slice(0, MAX_TEXT_CHARS * 2).text();
     const cut = text.length > MAX_TEXT_CHARS || file.size > MAX_TEXT_CHARS * 2;
     text = text.slice(0, MAX_TEXT_CHARS);

@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { memo, useCallback, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
-import ReactMarkdown from 'react-markdown';
+import ReactMarkdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { askAssistant, isTabular, prepareFile, type ApiMsg, type Part } from '../lib/ai';
 import { fmtBytes } from '../lib/fr';
 import { deleteConversation, HistoryError, listConversations, loadConversation, renameConversation, saveConversation, type ConvSummary } from '../lib/history';
+import { Icon } from './Icon';
 import { Quark } from './Quark';
 import { PlanBadge } from './Pricing';
 import { PLANS, usePlan } from '../lib/plan';
@@ -39,9 +40,17 @@ export interface ChatMsg {
  * Conservé dans App pour survivre aux allers-retours avec l'espace de travail.
  */
 export function useChatState(userId: string | null) {
-  const [messages, setMessages] = useState<ChatMsg[]>([]);
+  const [messages, setMessagesState] = useState<ChatMsg[]>([]);
+  /** Toujours à jour, même quand le panneau de chat n'est plus affiché : c'est ce qui est enregistré. */
+  const messagesRef = useRef<ChatMsg[]>([]);
+  const setMessages = useCallback((u: ChatMsg[] | ((ms: ChatMsg[]) => ChatMsg[])) => {
+    messagesRef.current = typeof u === 'function' ? u(messagesRef.current) : u;
+    setMessagesState(messagesRef.current);
+  }, []);
   const [convId, setConvId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [draft, setDraft] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
   const [list, setList] = useState<ConvSummary[]>([]);
   const [listLoading, setListLoading] = useState(false);
   const [historyError, setHistoryError] = useState<string | null>(null);
@@ -49,8 +58,12 @@ export function useChatState(userId: string | null) {
   /** Incrémenté à chaque nouvelle conversation (nouveau message d'accueil). */
   const [epoch, setEpoch] = useState(0);
   const lastContext = useRef<string | null>(null);
-  const convIdRef = useRef<string | null>(null);
-  convIdRef.current = convId;
+  /** Conversation affichée. Un nouvel objet à chaque changement : une réponse tardive ne touche jamais la suivante. */
+  const conv = useRef<{ id: string | null }>({ id: null });
+  /** Réponse en cours, pour pouvoir l'arrêter. */
+  const abort = useRef<AbortController | null>(null);
+  const stop = useCallback(() => abort.current?.abort(), []);
+  const saving = useRef<Promise<void>>(Promise.resolve());
 
   const onError = (e: unknown) => {
     setHistoryError((e as Error).message);
@@ -73,36 +86,46 @@ export function useChatState(userId: string | null) {
   const startNew = useCallback(() => {
     setMessages([]);
     setConvId(null);
-    convIdRef.current = null;
+    conv.current = { id: null };
     lastContext.current = null;
     setEpoch((e) => e + 1);
-  }, []);
+  }, [setMessages]);
 
   // Changement d'utilisateur : on repart de zéro et on charge son historique.
   useEffect(() => {
+    stop();
     startNew();
     setList([]);
+    setDraft('');
+    setFiles([]);
     if (userId) refresh();
-  }, [userId, refresh, startNew]);
+  }, [stop, userId, refresh, startNew]);
 
   const open = useCallback(async (id: string) => {
+    const mine = { id };
+    const before = conv.current;
+    conv.current = mine;
+    setConvId(id);
     try {
       const ms = await loadConversation(id);
+      if (conv.current !== mine) return; // une autre conversation a été ouverte entre-temps
       setMessages(ms);
-      setConvId(id);
-      convIdRef.current = id;
       lastContext.current = null;
     } catch (e) {
+      if (conv.current === mine) {
+        conv.current = before;
+        setConvId(before.id);
+      }
       onError(e);
     }
-  }, []);
+  }, [setMessages]);
 
   const remove = useCallback(
     async (id: string) => {
       try {
         await deleteConversation(id);
         setList((l) => l.filter((c) => c.id !== id));
-        if (convIdRef.current === id) startNew();
+        if (conv.current.id === id) startNew();
       } catch (e) {
         onError(e);
       }
@@ -110,7 +133,6 @@ export function useChatState(userId: string | null) {
     [startNew],
   );
 
-  /** Enregistre la conversation après chaque réponse. */
   const rename = useCallback(async (id: string, title: string) => {
     const t = title.replace(/\s+/g, ' ').trim();
     if (!t) return;
@@ -123,31 +145,30 @@ export function useChatState(userId: string | null) {
     }
   }, [refresh]);
 
-  const persist = useCallback(
-    async (ms: ChatMsg[]) => {
-      if (!userId || !ms.length) return;
+  /** Enregistre la conversation après chaque réponse, une à la fois et toujours sous le bon identifiant. */
+  const persist = useCallback(() => {
+    const ms = messagesRef.current;
+    const target = conv.current;
+    if (!userId || !ms.length) return;
+    saving.current = saving.current.then(async () => {
       try {
-        const id = await saveConversation(convIdRef.current, ms);
-        if (!convIdRef.current) {
-          convIdRef.current = id;
-          setConvId(id);
-        }
+        target.id = await saveConversation(target.id, ms);
+        if (conv.current === target) setConvId(target.id);
         refresh();
       } catch (e) {
         onError(e);
       }
-    },
-    [userId, refresh],
-  );
+    });
+  }, [userId, refresh]);
 
   return {
-    messages, setMessages, lastContext, convId, busy, setBusy, epoch,
+    messages, messagesRef, setMessages, lastContext, convId, busy, setBusy, epoch, draft, setDraft, files, setFiles, abort, stop,
     list, listLoading, historyError, historyMissing, refresh, startNew, open, remove, rename, persist,
   };
 }
 export type ChatState = ReturnType<typeof useChatState>;
 
-export type AnalyzeTabular = (file: File, onProgress: (pct: number) => void) => Promise<{ text: string; note?: string; results?: Results }>;
+export type AnalyzeTabular = (file: File, onProgress: (pct: number) => void, signal?: AbortSignal) => Promise<{ text: string; note?: string; results?: Results }>;
 
 let seq = 0;
 const uid = () => `m${Date.now().toString(36)}${seq++}`;
@@ -166,20 +187,14 @@ export function ChatPanel({
   /** Ouvre des fichiers (permis officiels récupérés) dans l'espace de travail. */
   onOpenFiles: (files: File[], query?: OfficialQuery) => void;
 }) {
-  const { messages, setMessages, lastContext, busy, setBusy, persist } = chat;
+  const { messages, messagesRef, setMessages, lastContext, busy, setBusy, persist, draft, setDraft, files, setFiles, abort } = chat;
   const { refresh: refreshPlan } = usePlan();
   const prefs = usePrefs();
-  const [draft, setDraft] = useState('');
-  const [files, setFiles] = useState<File[]>([]);
   const [over, setOver] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const depth = useRef(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const textarea = useRef<HTMLTextAreaElement>(null);
-  const abort = useRef<AbortController | null>(null);
-  const endRef = useRef<HTMLDivElement>(null);
-  const messagesRef = useRef(messages);
-  messagesRef.current = messages;
 
   const patch = useCallback(
     (id: string, p: Partial<ChatMsg> | ((m: ChatMsg) => Partial<ChatMsg>)) =>
@@ -218,6 +233,7 @@ export function ChatPanel({
 
   // nouveau message (envoi, réponse, conversation ouverte) : on descend
   useEffect(() => {
+    if (!messages.length) return;
     follow.current = true;
     requestAnimationFrame(() => toBottom(true));
   }, [messages.length]);
@@ -254,7 +270,7 @@ export function ChatPanel({
     const history: ApiMsg[] = [];
     for (const m of previous) {
       if (m.role === 'user') history.push({ role: 'user', parts: m.parts ?? [{ text: m.text }] });
-      else if (m.status === 'done' && m.text) history.push({ role: 'model', parts: [{ text: m.text }] });
+      else if ((m.status === 'done' || m.status === 'stopped') && m.text) history.push({ role: 'model', parts: [{ text: m.text }] });
     }
     history.push({ role: 'user', parts });
     for (let i = history.length - 1; i > 0; i--) {
@@ -267,39 +283,52 @@ export function ChatPanel({
   };
 
   /** Envoie l'historique et affiche la réponse au fil de l'eau dans le message botId. */
-  const streamAnswer = async (botId: string, history: ApiMsg[]) => {
+  const streamAnswer = async (botId: string, history: ApiMsg[], signal: AbortSignal) => {
+    signal.throwIfAborted();
     patch(botId, { phase: 'Réflexion…' });
-    abort.current = new AbortController();
-    await askAssistant(history, (delta) => patch(botId, (m) => ({ text: m.text + delta, status: 'streaming' })), abort.current.signal);
+    await askAssistant(history, (delta) => patch(botId, (m) => ({ text: m.text + delta, status: 'streaming' })), signal);
     patch(botId, (m) => ({ status: 'done', text: m.text || "_(L'assistant n'a rien répondu.)_" }));
+  };
+
+  /** Fin d'une réponse (réussie ou non) : on libère le chat et on enregistre. */
+  const fail = (botId: string, e: unknown) => {
+    if ((e as Error).name === 'AbortError') patch(botId, { status: 'stopped' });
+    else patch(botId, { status: 'error', text: (e as Error).message, limit: (e as { code?: string }).code === 'limit' });
+  };
+  const finish = (ctrl: AbortController) => {
+    if (abort.current === ctrl) abort.current = null;
+    setBusy(false);
+    persist();
+    refreshPlan(); // compteur de messages du jour
   };
 
   /** Régénère une réponse : la remplace par une nouvelle, à partir du même message. */
   const regenerate = async (oldBotId: string) => {
-    if (busy) return;
+    if (abort.current) return;
+    const ctrl = (abort.current = new AbortController());
     const ms = messagesRef.current;
     const idx = ms.findIndex((m) => m.id === oldBotId);
     const user = ms[idx - 1];
-    if (idx < 1 || user?.role !== 'user') return;
+    if (idx < 1 || user?.role !== 'user') {
+      abort.current = null;
+      return;
+    }
     const botId = uid();
     setBusy(true);
     setMessages([...ms.slice(0, idx), { id: botId, role: 'assistant', text: '', status: 'thinking', phase: 'Réflexion…', animate: true }]);
     try {
-      await streamAnswer(botId, buildHistory(ms.slice(0, idx - 1), user.parts ?? [{ text: user.text }]));
+      await streamAnswer(botId, buildHistory(ms.slice(0, idx - 1), user.parts ?? [{ text: user.text }]), ctrl.signal);
     } catch (e) {
-      if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
-      else patch(botId, { status: 'error', text: (e as Error).message, limit: (e as { code?: string }).code === 'limit' });
+      fail(botId, e);
     } finally {
-      abort.current = null;
-      setBusy(false);
-      setTimeout(() => persist(messagesRef.current), 0);
-      refreshPlan(); // compteur de messages du jour
+      finish(ctrl);
     }
   };
 
   const send = async () => {
     const question = draft.trim();
-    if ((!question && !files.length) || busy) return;
+    if ((!question && !files.length) || abort.current) return;
+    const ctrl = (abort.current = new AbortController());
     const attached = files;
     const userId = uid();
     const botId = uid();
@@ -324,7 +353,7 @@ export function ChatPanel({
       for (const f of attached) {
         if (isTabular(f)) {
           patch(botId, { phase: `Analyse de « ${f.name} »…` });
-          const r = await analyzeTabular(f, (pct) => patch(botId, { phase: `Analyse de « ${f.name} »… ${pct} %` }));
+          const r = await analyzeTabular(f, (pct) => patch(botId, { phase: `Analyse de « ${f.name} »… ${pct} %` }), ctrl.signal);
           parts.push({ text: r.text });
           if (r.note) notes.push(r.note);
           if (r.results?.code.length) downloads.push({ label: f.name.replace(/\.[^.]+$/, ''), results: r.results });
@@ -338,17 +367,12 @@ export function ChatPanel({
       parts.push({ text: question || 'Analyse ce(s) fichier(s) et résume ce qu’ils contiennent.' });
       patch(userId, { parts, notes: notes.length ? notes : undefined, downloads: downloads.length ? downloads : undefined });
       // 2. Historique + 3. réponse en flux
-      await streamAnswer(botId, buildHistory(messagesRef.current.filter((m) => m.id !== userId && m.id !== botId), parts));
+      await streamAnswer(botId, buildHistory(messagesRef.current.filter((m) => m.id !== userId && m.id !== botId), parts), ctrl.signal);
     } catch (e) {
-      if ((e as Error).name === 'AbortError') patch(botId, (m) => ({ status: 'stopped', text: m.text }));
-      else patch(botId, { status: 'error', text: (e as Error).message, limit: (e as { code?: string }).code === 'limit' });
+      fail(botId, e);
     } finally {
-      abort.current = null;
-      setBusy(false);
+      finish(ctrl);
       textarea.current?.focus();
-      // enregistrement dans l'historique, une fois l'état à jour
-      setTimeout(() => persist(messagesRef.current), 0);
-      refreshPlan(); // compteur de messages du jour
     }
   };
 
@@ -356,10 +380,10 @@ export function ChatPanel({
   const lastBotId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   return (
-    <div className="w-full">
+    <div className={`flex w-full flex-col ${messages.length ? 'flex-1' : ''}`}>
       {/* Conversation */}
       {messages.length > 0 && (
-        <div ref={listRef} className="mt-6 flex flex-col gap-6" aria-live="polite">
+        <div ref={listRef} className="flex flex-1 flex-col gap-7 pb-8" aria-live="polite">
           {messages.map((m) => (
             <Message
               key={m.id}
@@ -369,15 +393,12 @@ export function ChatPanel({
               onRegenerate={!busy && m.id === lastBotId ? () => regenerate(m.id) : undefined}
             />
           ))}
-          <div ref={endRef} />
         </div>
       )}
 
       {/* Zone de saisie */}
-      <motion.div
-        initial={{ opacity: 0, y: 22 }}
-        animate={{ opacity: 1, y: 0 }}
-        transition={{ duration: 0.6, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
+      <div className={messages.length ? 'sticky bottom-0 z-10 bg-ink pb-3' : 'mt-8'}>
+      <div
         onDragEnter={(e) => {
           e.preventDefault();
           depth.current++;
@@ -394,9 +415,7 @@ export function ChatPanel({
           setOver(false);
           addFiles(e.dataTransfer.files);
         }}
-        className={`${messages.length ? 'sticky bottom-4 mt-8' : 'mt-10'} z-10 rounded-[1.75rem] border bg-[#0e0e0e]/95 p-3 shadow-[0_28px_100px_-40px_rgba(255,255,255,0.25)] backdrop-blur transition-colors sm:p-4 ${
-          over ? 'border-white/70 bg-[#161616]' : 'border-white/15 focus-within:border-white/35'
-        }`}
+        className={`rounded-2xl border bg-panel p-3 transition-colors ${over ? 'border-accent bg-accent/10' : 'border-white/14 focus-within:border-white/35'}`}
       >
         <AnimatePresence initial={false}>
           {files.length > 0 && (
@@ -411,14 +430,14 @@ export function ChatPanel({
                 >
                   <FileIcon name={f.name} />
                   <span className="max-w-[12rem] truncate">{f.name}</span>
-                  <span className="text-mist">{fmtBytes(f.size)}</span>
+                  <span className="text-muted">{fmtBytes(f.size)}</span>
                   <button
                     type="button"
                     aria-label={`Retirer ${f.name}`}
                     onClick={() => setFiles((fs) => fs.filter((_, j) => j !== i))}
-                    className="grid size-5 place-items-center rounded-full text-mist hover:bg-white/10 hover:text-white"
+                    className="grid size-5 cursor-pointer place-items-center rounded text-muted hover:bg-white/10 hover:text-white"
                   >
-                    ✕
+                    <Icon name="close" className="size-3.5" />
                   </button>
                 </motion.li>
               ))}
@@ -428,7 +447,8 @@ export function ChatPanel({
 
         <textarea
           ref={textarea}
-          rows={messages.length ? 1 : 3}
+          id="message"
+          rows={messages.length ? 1 : 2}
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => {
@@ -440,23 +460,23 @@ export function ChatPanel({
           }}
           placeholder={over ? 'Lâchez vos fichiers ici…' : messages.length ? 'Répondre…' : 'Posez une question, ou déposez n’importe quel fichier…'}
           aria-label="Message pour l'assistant"
-          className="block w-full resize-none bg-transparent px-2 pt-1.5 text-base text-white outline-none placeholder:text-mist sm:text-lg"
+          className="block w-full resize-none bg-transparent px-2 pt-1.5 text-base text-white !outline-none placeholder:text-muted"
         />
         <div className="mt-2 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => fileInput.current?.click()}
-            className="flex items-center gap-2 rounded-full border border-white/15 px-3.5 py-2 text-sm text-mist transition hover:border-white/40 hover:text-white"
+            className="btn btn-quiet btn-sm"
           >
-            <span aria-hidden className="text-base leading-none">+</span> Joindre des fichiers
+            <Icon name="plus" /> Joindre des fichiers
           </button>
           {busy ? (
             <button
               type="button"
-              onClick={() => abort.current?.abort()}
+              onClick={chat.stop}
               aria-label="Arrêter la réponse"
               title="Arrêter"
-              className="grid size-10 place-items-center rounded-full border border-white/30 text-white transition hover:bg-white/10"
+              className="grid size-9 cursor-pointer place-items-center rounded-xl border border-white/30 text-white transition hover:bg-white/10"
             >
               <span className="size-3 rounded-[3px] bg-white" />
             </button>
@@ -466,12 +486,10 @@ export function ChatPanel({
               onClick={send}
               disabled={!canSend}
               aria-label="Envoyer"
-              title="Envoyer (Entrée)"
-              className="grid size-10 place-items-center rounded-full bg-white text-black transition hover:bg-white/85 disabled:opacity-30"
+              title={prefs.enterSends ? 'Envoyer (Entrée)' : 'Envoyer (Ctrl + Entrée)'}
+              className="grid size-9 cursor-pointer place-items-center rounded-xl bg-accent text-ink transition hover:bg-accent-strong disabled:cursor-default disabled:bg-white/12 disabled:text-white/40"
             >
-              <svg viewBox="0 0 20 20" className="size-4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M10 16V4M5 9l5-5 5 5" />
-              </svg>
+              <Icon name="arrowUp" />
             </button>
           )}
         </div>
@@ -485,42 +503,36 @@ export function ChatPanel({
             e.target.value = '';
           }}
         />
-      </motion.div>
+      </div>
       <UsageLine />
-      <p className="mt-3 text-center text-[11px] leading-5 text-mist/80">
-        L'assistant peut se tromper : vérifiez les chiffres importants. Les fichiers CSV et Excel de permis sont analysés sur votre appareil ;
-        seuls des totaux sont envoyés. Les autres fichiers joints sont envoyés au service d'IA (Google Gemini).
-      </p>
+      </div>
+      {!messages.length && (
+        <p className="mx-auto mt-2 max-w-xl text-center text-xs leading-5 text-pretty text-muted">
+          L'assistant peut se tromper. Les CSV et Excel de permis sont analysés sur votre appareil : seuls des totaux sont envoyés.
+          Les autres fichiers joints sont transmis au service d'IA.
+        </p>
+      )}
     </div>
   );
 }
 
 /* ------------------------------------------------------------ Messages */
 
-function Message(props: {
+interface MessageProps {
   m: ChatMsg;
   analyzeTabular: AnalyzeTabular;
   onOpenFiles: (files: File[], query?: OfficialQuery) => void;
   onRegenerate?: () => void;
-}) {
-  const { need } = usePlan();
-  return <MessageInner {...props} need={need} />;
 }
 
-function MessageInner({
-  need,
-  m,
-  analyzeTabular,
-  onOpenFiles,
-  onRegenerate,
-}: {
-  need: (f: 'docs') => boolean;
-  m: ChatMsg;
-  analyzeTabular: AnalyzeTabular;
-  onOpenFiles: (files: File[], query?: OfficialQuery) => void;
-  onRegenerate?: () => void;
-}) {
-  if (m.role === 'user') {
+/** Seul le message qui change est redessiné pendant que la réponse arrive. */
+const Message = memo(
+  (p: MessageProps) => (p.m.role === 'user' ? <UserMessage m={p.m} /> : <BotMessage {...p} />),
+  (a, b) => a.m === b.m && !!a.onRegenerate === !!b.onRegenerate,
+);
+
+function UserMessage({ m }: { m: ChatMsg }) {
+  const { need } = usePlan();
     return (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex flex-col items-end gap-2">
         {m.files && m.files.length > 0 && (
@@ -529,29 +541,30 @@ function MessageInner({
               <span key={f.name + f.size} className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-white">
                 <FileIcon name={f.name} />
                 <span className="max-w-[14rem] truncate">{f.name}</span>
-                <span className="text-mist">{fmtBytes(f.size)}</span>
+                <span className="text-muted">{fmtBytes(f.size)}</span>
               </span>
             ))}
           </div>
         )}
-        {m.text && <div data-chat-user className="max-w-[85%] rounded-3xl bg-white/[0.08] px-5 py-3 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
+        {m.text && <div data-chat-user className="max-w-[85%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
         {m.notes?.map((n) => (
-          <p key={n} className="max-w-[85%] text-right text-xs text-mist">⚠ {n}</p>
+          <p key={n} className="max-w-[85%] text-right text-xs text-muted">{n}</p>
         ))}
         {m.downloads?.map((d) => (
           <button
             key={d.label}
             type="button"
-            onClick={() => need('docs') && exportResultsByDate(d.results, `permis_${d.label}.csv`)}
-            className="flex items-center gap-2 rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85"
+            onClick={() => need('docs') && exportResultsByDate(d.results, `permis_${d.label}`)}
+            className="btn btn-primary"
           >
-            ⬇ Télécharger les {fmtInt(d.results.code.length)} permis en Excel
+            <Icon name="download" /> Télécharger les {fmtInt(d.results.code.length)} permis en Excel
           </button>
         ))}
       </motion.div>
     );
-  }
+}
 
+function BotMessage({ m, analyzeTabular, onOpenFiles, onRegenerate }: MessageProps) {
   const active = m.status === 'thinking' || m.status === 'streaming';
   const shown = useTypewriter(m.text, !!m.animate && m.status !== 'error', m.status === 'thinking' || m.status === 'streaming');
   const typing = shown.length < m.text.length;
@@ -567,17 +580,25 @@ function MessageInner({
         {m.status === 'thinking' && !m.text ? (
           <p className="thinking-text pt-0.5 text-[15px]">{m.phase || 'Réflexion…'}</p>
         ) : m.status === 'error' ? (
-          <div role="alert" className="rounded-2xl border border-red-400/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          <div role="alert" className="alert">
             {m.text}
-            {m.limit && <LimitButton />}
+            {m.limit ? (
+              <LimitButton />
+            ) : (
+              onRegenerate && (
+                <button type="button" onClick={onRegenerate} className="btn btn-ghost btn-sm mt-3 flex">
+                  <Icon name="refresh" /> Réessayer
+                </button>
+              )
+            )}
           </div>
         ) : (
           <div className={`md-body ${m.status === 'streaming' || typing ? 'is-streaming' : ''}`}>
-            <ReactMarkdown remarkPlugins={[remarkGfm]} components={typing || active ? undefined : TABLE_WITH_EXCEL}>
+            <ReactMarkdown remarkPlugins={[remarkGfm]} components={typing || active ? LINKS : LINKS_AND_EXCEL}>
               {visible}
             </ReactMarkdown>
-            {m.status === 'stopped' && <p className="mt-2 text-xs text-mist">Réponse arrêtée.</p>}
-            {(m.status === 'done' || m.status === 'stopped') && !typing && m.text && (
+            {m.status === 'stopped' && <p className="text-xs text-muted">Réponse arrêtée.</p>}
+            {(m.status === 'done' || m.status === 'stopped') && !typing && (
               <AnswerActions text={stripAction(m.text)} onRegenerate={onRegenerate} />
             )}
             {action && m.status === 'done' && !typing && (
@@ -593,13 +614,13 @@ function MessageInner({
 /** Tableaux des réponses : bouton « Excel » pour télécharger le tableau tel qu'il est affiché. */
 function ExcelTable({ children }: { children?: React.ReactNode }) {
   const ref = useRef<HTMLTableElement>(null);
-  const { need } = usePlan();
+  const { need, can } = usePlan();
   const save = () => {
     if (!need('docs')) return;
     const rows = Array.from(ref.current?.querySelectorAll('tr') ?? []).map((tr) =>
       Array.from(tr.querySelectorAll('th,td')).map((c) => (c as HTMLElement).innerText),
     );
-    if (rows.length) exportRows(rows, `tableau_${new Date().toISOString().slice(0, 10)}.csv`);
+    if (rows.length) exportRows(rows, `tableau_${new Date().toISOString().slice(0, 10)}`);
   };
   return (
     <div className="my-2">
@@ -607,14 +628,18 @@ function ExcelTable({ children }: { children?: React.ReactNode }) {
       <button
         type="button"
         onClick={save}
-        className="mt-2 inline-flex items-center gap-1.5 rounded-full border border-white/20 px-3 py-1 text-xs text-white transition hover:border-white/50 hover:bg-white/10"
+        className="btn btn-ghost btn-sm mt-3"
       >
-        ⬇ Excel
+        <Icon name="download" /> Excel {!can('docs') && <PlanBadge plan="pro" />}
       </button>
     </div>
   );
 }
-const TABLE_WITH_EXCEL = { table: ExcelTable };
+/** Les liens s'ouvrent dans un nouvel onglet : la conversation reste ouverte. */
+const LINKS: Components = {
+  a: ({ node: _n, ...p }) => <a {...p} target="_blank" rel="noopener noreferrer" />,
+};
+const LINKS_AND_EXCEL: Components = { ...LINKS, table: ExcelTable };
 
 /** Barre d'actions sous une réponse : copier, PDF, Word, régénérer. */
 function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
@@ -636,10 +661,10 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
       setMaking(null);
     }
   };
-  const btn = 'inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs text-mist transition hover:bg-white/10 hover:text-white disabled:opacity-50';
+  const btn = 'btn btn-quiet btn-sm';
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-1" aria-label="Actions sur la réponse">
-      <button
+    <div className="-ml-2.5 mt-3 flex flex-wrap items-center gap-1" aria-label="Actions sur la réponse">
+      {text && <><button
         type="button"
         className={btn}
         onClick={async () => {
@@ -652,19 +677,19 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
           }
         }}
       >
-        {copied ? '✓ Copié' : '⧉ Copier'}
+        <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Copié' : 'Copier'}
       </button>
       <button type="button" className={btn} disabled={!!making} onClick={() => make('pdf')}>
-        {making === 'pdf' ? 'Création du PDF…' : '⬇ PDF'}
+        <Icon name="download" /> {making === 'pdf' ? 'Création du PDF…' : 'PDF'}
         {!can('docs') && <PlanBadge plan="pro" />}
       </button>
       <button type="button" className={btn} disabled={!!making} onClick={() => make('docx')}>
-        {making === 'docx' ? 'Création du Word…' : '⬇ Word'}
+        <Icon name="download" /> {making === 'docx' ? 'Création du Word…' : 'Word'}
         {!can('docs') && <PlanBadge plan="pro" />}
-      </button>
+      </button></>}
       {onRegenerate && (
         <button type="button" className={btn} onClick={onRegenerate}>
-          ↻ Régénérer
+          <Icon name="refresh" /> {text ? 'Régénérer' : 'Réessayer'}
         </button>
       )}
       {failed && <span className="text-xs text-red-200">{failed}</span>}
@@ -676,7 +701,7 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
 function LimitButton() {
   const { openPricing } = usePlan();
   return (
-    <button type="button" onClick={() => openPricing()} className="mt-2 block rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-black hover:bg-white/85">
+    <button type="button" onClick={() => openPricing()} className="btn btn-primary btn-sm mt-3 flex">
       Voir les formules
     </button>
   );
@@ -688,8 +713,8 @@ function UsageLine() {
   if (plan === 'max' || status.setupMissing) return null;
   const limit = PLANS[plan].messages;
   return (
-    <p className="mt-2 text-center text-[11px] text-mist">
-      {status.used_today} / {limit} messages aujourd’hui
+    <p className="mt-2.5 text-center text-xs text-muted">
+      {Math.min(status.used_today, limit)} / {limit} messages aujourd’hui
       {plan === 'free' && (
         <>
           {' · '}
@@ -704,7 +729,7 @@ function UsageLine() {
 
 function FileIcon({ name }: { name: string }) {
   const ext = (name.split('.').pop() || '').slice(0, 4).toUpperCase();
-  return <span className="rounded-md bg-white px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black">{ext || 'FICHIER'}</span>;
+  return <span className="rounded bg-white/12 px-1.5 py-0.5 text-[10px] font-semibold text-fg">{ext || 'FICHIER'}</span>;
 }
 
 /**
@@ -724,6 +749,7 @@ function useTypewriter(full: string, enabled: boolean, receiving: boolean): stri
   useEffect(() => {
     const s = st.current;
     if (!on) {
+      s.pos = full.length;
       setN(full.length);
       return;
     }

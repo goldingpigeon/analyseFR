@@ -59,7 +59,7 @@ export interface Progress {
 export interface Results {
   code: string[];
   date: Int32Array;
-  file: Uint8Array;
+  file: Uint16Array;
   num: string[];
   dem: string[];
   siren: string[];
@@ -75,7 +75,7 @@ export interface Results {
 export type WorkerIn =
   | { type: 'inspect'; id: string; file: File }
   | { type: 'search'; files: SearchFile[]; filters: Filters; reqId?: string }
-  | { type: 'cancel' };
+  | { type: 'cancel'; reqId?: string };
 
 export type WorkerOut =
   | InspectResult

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { PLANS, usePlan } from '../lib/plan';
+import { Icon } from './Icon';
 
 export interface AccountActions {
   prenom: string;
@@ -41,10 +42,10 @@ export function AccountMenu({ variant, ...a }: AccountActions & { variant: 'side
         setOpen(false);
         onClick();
       }}
-      className="flex w-full items-center justify-between rounded-xl px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
+      className="flex w-full cursor-pointer items-center justify-between rounded-lg px-3 py-2 text-left text-sm text-white transition hover:bg-white/10"
     >
       {label}
-      {extra && <span className="text-xs text-mist">{extra}</span>}
+      {extra && <span className="text-xs text-muted">{extra}</span>}
     </button>
   );
 
@@ -59,28 +60,21 @@ export function AccountMenu({ variant, ...a }: AccountActions & { variant: 'side
         aria-label={`Compte de ${a.prenom || a.email}`}
         className={
           sidebar
-            ? 'flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition hover:bg-white/[0.06]'
-            : 'flex items-center gap-3 rounded-full border border-white/15 py-1 pr-4 pl-1 text-sm text-white transition hover:border-white/40'
+            ? 'flex w-full cursor-pointer items-center gap-3 rounded-lg px-2.5 py-2 text-left transition hover:bg-white/[0.06]'
+            : 'flex cursor-pointer items-center gap-1.5 rounded-lg p-0.5 pr-1.5 transition hover:bg-white/8'
         }
       >
-        <span className="grid size-8 shrink-0 place-items-center rounded-full bg-white font-semibold text-black">{initiale}</span>
+        <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-white/12 text-sm font-semibold text-white">{initiale}</span>
         {sidebar ? (
           <span className="min-w-0 flex-1">
             <span className="block truncate text-sm text-white">{a.prenom || a.email}</span>
-            <span className="block text-xs text-mist">{PLANS[plan].name}</span>
+            <span className="block text-xs text-muted">{PLANS[plan].name}</span>
           </span>
         ) : (
-          <>
-            <span className="max-w-[10rem] truncate">{a.prenom || a.email}</span>
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-semibold tracking-wide uppercase ${plan === 'free' ? 'border border-white/20 text-mist' : 'bg-white text-black'}`}>
-              {PLANS[plan].name}
-            </span>
-          </>
+          <Icon name="chevronDown" className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
         )}
         {sidebar && (
-          <svg viewBox="0 0 20 20" className={`size-4 shrink-0 text-mist transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>
-            <path d="M5 12l5-5 5 5" />
-          </svg>
+          <Icon name="chevronUp" className={`size-4 text-muted transition-transform ${open ? 'rotate-180' : ''}`} />
         )}
       </button>
       <AnimatePresence>
@@ -91,9 +85,9 @@ export function AccountMenu({ variant, ...a }: AccountActions & { variant: 'side
             animate={{ opacity: 1, y: 0, scale: 1 }}
             exit={{ opacity: 0, y: sidebar ? 6 : -6 }}
             transition={{ duration: 0.15 }}
-            className={`absolute z-30 w-64 rounded-2xl border border-white/15 bg-[#121212] p-2 shadow-2xl ${sidebar ? 'bottom-full left-0 mb-2 w-full min-w-60' : 'right-0 mt-2'}`}
+            className={`absolute z-30 w-64 rounded-xl border border-white/12 bg-raised p-2 shadow-2xl ${sidebar ? 'bottom-full left-0 mb-2 w-full min-w-60' : 'right-0 mt-2'}`}
           >
-            <p className="truncate px-3 py-2 text-xs text-mist">{a.email}</p>
+            <p className="truncate px-3 py-2 text-xs text-muted">{a.email}</p>
             {item('Paramètres', a.onOpenSettings)}
             {item('Mon abonnement', a.onOpenPricing, PLANS[plan].name)}
             {status.is_admin && item('Administration', a.onOpenAdmin)}

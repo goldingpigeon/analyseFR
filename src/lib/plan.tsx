@@ -1,4 +1,4 @@
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './auth';
 
 export type Plan = 'free' | 'pro' | 'max';
@@ -42,7 +42,7 @@ export const FEATURE_TEXT: Record<Feature, string> = {
 export interface Status {
   plan: Plan;
   gift: Plan | null;
-  subscription: { plan: Plan; status: string; current_period_end: string | null } | null;
+  subscription: { plan: Plan; status: string; current_period_end: string | null; cancel_at_period_end?: boolean } | null;
   used_today: number;
   is_admin: boolean;
   /** Script SQL des abonnements pas encore exécuté dans Supabase. */
@@ -51,17 +51,32 @@ export interface Status {
 
 const FREE: Status = { plan: 'free', gift: null, subscription: null, used_today: 0, is_admin: false };
 
-async function fetchStatus(): Promise<Status> {
+/** Abonnement payé en cours (un essai de paiement abandonné ne compte pas). */
+export const hasOpenSubscription = (s: Status) => ['active', 'trialing', 'past_due', 'unpaid', 'paused'].includes(s.subscription?.status ?? '');
+
+/** Phrase décrivant l'abonnement : « renouvelé le… », « se termine le… », « paiement en attente ». */
+export function subscriptionLine(s: Status): string {
+  const sub = s.subscription;
+  if (s.gift && s.plan === s.gift) return `Formule ${PLANS[s.gift].name} offerte.`;
+  if (!sub || !hasOpenSubscription(s)) return s.plan === 'free' ? 'Formule gratuite, sans engagement.' : '';
+  if (sub.status === 'past_due' || sub.status === 'unpaid') return 'Le dernier paiement a échoué : mettez à jour votre carte dans l’espace client.';
+  const end = sub.current_period_end ? new Date(sub.current_period_end).toLocaleDateString('fr-FR') : null;
+  if (!end) return `Abonnement ${PLANS[sub.plan].name} en cours.`;
+  return sub.cancel_at_period_end ? `Abonnement ${PLANS[sub.plan].name} résilié : il se termine le ${end}.` : `Abonnement ${PLANS[sub.plan].name}, renouvelé le ${end}.`;
+}
+
+/** État du compte ; null si le serveur n'a pas pu répondre (on garde alors l'état connu). */
+async function fetchStatus(): Promise<Status | null> {
   if (!supabase) return FREE;
   const { data, error } = await supabase.rpc('my_status');
-  if (error) return { ...FREE, setupMissing: true };
+  if (error) return error.code === 'PGRST202' || /could not find the function/i.test(error.message) ? { ...FREE, setupMissing: true } : null;
   const s = data as Status;
   return { ...FREE, ...s, plan: (['free', 'pro', 'max'].includes(s?.plan) ? s.plan : 'free') as Plan };
 }
 
 /* ------------------------------------------------------------ Paiement (fonctions Supabase) */
 
-async function callFunction(name: string, body: unknown): Promise<{ url?: string; error?: string; code?: string }> {
+async function callFunction(name: string, body: unknown): Promise<{ url?: string; error?: string; code?: string; status?: string | null }> {
   if (!supabase) return { error: "La connexion n'est pas activée sur ce site." };
   const { data } = await supabase.auth.getSession();
   const token = data.session?.access_token;
@@ -82,6 +97,8 @@ async function callFunction(name: string, body: unknown): Promise<{ url?: string
 
 const returnUrl = () => window.location.href.split(/[?#]/)[0];
 export const startCheckout = (plan: 'pro' | 'max') => callFunction('stripe-checkout', { plan, returnUrl: returnUrl() });
+/** Relit l'abonnement chez Stripe (au retour du paiement, sans attendre la notification automatique). */
+export const syncSubscription = () => callFunction('stripe-checkout', { action: 'sync' });
 export const openPortal = () => callFunction('stripe-portal', { returnUrl: returnUrl() });
 
 /* ------------------------------------------------------------ Contexte partagé */
@@ -93,7 +110,7 @@ interface PlanCtx {
   /** true si autorisé ; sinon ouvre la fenêtre des formules avec l'explication. */
   need: (f: Feature) => boolean;
   openPricing: (reason?: string) => void;
-  refresh: () => Promise<void>;
+  refresh: () => Promise<Status | null>;
 }
 
 const Ctx = createContext<PlanCtx>({
@@ -102,25 +119,57 @@ const Ctx = createContext<PlanCtx>({
   can: () => true,
   need: () => true,
   openPricing: () => {},
-  refresh: async () => {},
+  refresh: async () => null,
 });
 
 export function PlanProvider({
   userId,
   children,
   onOpenPricing,
+  checkoutDone,
+  onCheckoutSettled,
 }: {
+  /** Vrai au retour d'un paiement Stripe réussi. */
+  checkoutDone: boolean;
+  /** Formule activée, ou null si l'activation tarde. */
+  onCheckoutSettled: (plan: Plan | null) => void;
   userId: string | null;
   children: ReactNode;
   onOpenPricing: (reason?: string) => void;
 }) {
   const [status, setStatus] = useState<Status>(FREE);
+  const current = useRef(userId);
+  current.current = userId;
   const refresh = useCallback(async () => {
-    setStatus(userId ? await fetchStatus() : FREE);
+    if (!userId) return null;
+    const s = await fetchStatus();
+    if (s && current.current === userId) setStatus(s); // réponse périmée après un changement de compte : ignorée
+    return s;
   }, [userId]);
   useEffect(() => {
+    setStatus(FREE);
     refresh();
   }, [refresh]);
+
+  // Retour du paiement : on attend que l'abonnement soit réellement actif avant de le dire.
+  useEffect(() => {
+    if (!checkoutDone || !userId) return;
+    let alive = true;
+    (async () => {
+      for (let i = 0; i < 8 && alive; i++) {
+        await syncSubscription();
+        const s = await refresh();
+        if (!alive) return;
+        if (s?.subscription && ['active', 'trialing'].includes(s.subscription.status)) return onCheckoutSettled(s.subscription.plan);
+        await new Promise((r) => setTimeout(r, 2500));
+      }
+      if (alive) onCheckoutSettled(null);
+    })();
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [checkoutDone, userId, refresh]);
 
   const can = (f: Feature) => allows(status.plan, f);
   const need = (f: Feature) => {

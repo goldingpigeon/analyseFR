@@ -6,30 +6,30 @@ const EXCEL_EPOCH_MS = Date.UTC(1899, 11, 30);
  *  Formats : AAAA-MM-JJ (avec ou sans heure), JJ/MM/AAAA, JJ-MM-AAAA, AAAAMMJJ, numéro de série Excel. */
 export function parseDate(v: unknown): number {
   if (v == null || v === '') return 0;
-  if (typeof v === 'number') return excelSerial(v);
+  // nombre : AAAAMMJJ, sinon numéro de série Excel
+  if (typeof v === 'number') return v >= 19000101 && v <= 21001231 ? build(Math.floor(v / 10000), Math.floor(v / 100) % 100, v % 100) : excelSerial(v);
   if (v instanceof Date) return v.getFullYear() * 10000 + (v.getMonth() + 1) * 100 + v.getDate();
   const s = String(v).trim();
   const n = s.length;
+  // Numéro de série Excel écrit en texte
+  if (/^\d{5}([.,]\d+)?$/.test(s)) return excelSerial(parseFloat(s.replace(',', '.')));
   if (n < 8) return 0;
   const c4 = s.charCodeAt(4);
   // AAAA-MM-JJ ou AAAA/MM/JJ
   if (n >= 10 && (c4 === 45 || c4 === 47)) {
-    return build(num(s, 0, 4), num(s, 5, 7), num(s, 8, 10));
+    const y = num(s, 0, 4);
+    if (y === y) return build(y, num(s, 5, 7), num(s, 8, 10)); // sinon J/M/AAAA suivi d'une heure
   }
   const c2 = s.charCodeAt(2);
   // JJ/MM/AAAA ou JJ-MM-AAAA
   if (n >= 10 && (c2 === 47 || c2 === 45 || c2 === 46)) {
     return build(num(s, 6, 10), num(s, 3, 5), num(s, 0, 2));
   }
-  // J/M/AAAA (jours ou mois sur un chiffre)
-  if (s.includes('/')) {
-    const p = s.split(/[\s/]/);
-    if (p.length >= 3) return build(+p[2], +p[1], +p[0]);
-  }
+  // J/M/AAAA (jours ou mois sur un chiffre), avec ou sans heure
+  const p = /^(\d{1,2})[/.-](\d{1,2})[/.-](\d{4})(?!\d)/.exec(s);
+  if (p) return build(+p[3], +p[2], +p[1]);
   // AAAAMMJJ
   if (n === 8 && /^\d{8}$/.test(s)) return build(num(s, 0, 4), num(s, 4, 6), num(s, 6, 8));
-  // Numéro de série Excel écrit en texte
-  if (/^\d{5}(\.\d+)?$/.test(s)) return excelSerial(+s);
   return 0;
 }
 
@@ -62,6 +62,10 @@ export function normalizeDep(v: unknown): string {
   if (/^\d$/.test(s)) s = '0' + s;
   return s;
 }
+
+/** Codes valides, une fois normalisés (majuscules, zéro initial). */
+export const isDep = (s: string) => /^(\d{2}|2[AB]|9[78]\d)$/.test(s);
+export const isCommune = (s: string) => /^(\d{5}|2[AB]\d{3})$/.test(s);
 
 /** Code INSEE à 5 caractères.
  *  Certains fichiers donnent COMM sur 3 chiffres (n° dans le département) : on le recompose avec DEP. */

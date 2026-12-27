@@ -33,6 +33,34 @@ function filters(q: OfficialQuery): string {
   return p.toString();
 }
 
+/** « 2026-01 » → « 2025-12 ». */
+function previousMonth(m: string): string {
+  const [y, mo] = m.split('-').map(Number);
+  return mo === 1 ? `${y - 1}-12` : `${y}-${String(mo - 1).padStart(2, '0')}`;
+}
+
+/**
+ * Compte les permis dans la dernière édition publiée.
+ * Quelques jours par mois, le ministère annonce la prochaine édition (« millésime ») avant de l'ouvrir :
+ * l'API refuse alors toute demande sans millésime. On utilise dans ce cas l'édition précédente.
+ */
+async function countRows(rid: string, f: string, signal?: AbortSignal): Promise<{ total: number; millesime?: string }> {
+  const ask = (m?: string) => fetch(`${BASE}/${rid}/count?${m ? `millesime=${m}&` : ''}${f}`, { signal });
+  const first = await ask();
+  if (first.ok) return { total: (await first.json()).total ?? 0 };
+  const message = String((await first.json().catch(() => ({}))).message ?? '');
+  if (first.status === 400 && /mill[ée]sime/i.test(message)) {
+    const meta = await fetch(`${BASE}/${rid}`, { signal });
+    let m = meta.ok ? String((await meta.json()).millesime ?? '') : '';
+    for (let i = 0; i < 2 && /^\d{4}-\d{2}$/.test(m); i++) {
+      m = previousMonth(m);
+      const r = await ask(m);
+      if (r.ok) return { total: (await r.json()).total ?? 0, millesime: m };
+    }
+  }
+  throw new Error(message || `erreur ${first.status}`);
+}
+
 export function zoneLabel(q: OfficialQuery): string {
   const parts: string[] = [];
   if (q.communes.length) parts.push(q.communes.length > 3 ? `${q.communes.length} communes` : q.communes.join(', '));
@@ -62,13 +90,12 @@ export async function fetchOfficial(
     if (!type) continue;
     onStep(`${type.label} : interrogation de la base officielle…`);
     let total: number;
+    let millesime: string | undefined;
     try {
-      const c = await fetch(`${BASE}/${type.rid}/count?${f}`, { signal });
-      if (!c.ok) throw new Error(`erreur ${c.status}`);
-      total = (await c.json()).total ?? 0;
+      ({ total, millesime } = await countRows(type.rid, f, signal));
     } catch (e) {
       if ((e as Error).name === 'AbortError') throw e;
-      throw new Error(`Impossible de joindre la base officielle du ministère (${(e as Error).message}). Réessayez plus tard.`);
+      throw new Error(`La base officielle du ministère n’a pas pu répondre (${(e as Error).message.replace(/\.$/, '')}). Réessayez plus tard.`);
     }
     if (total > MAX_ROWS) {
       throw new Error(`${type.label} : ${total.toLocaleString('fr-FR')} permis correspondent. Ajoutez un filtre (commune, date de début) pour réduire.`);
@@ -78,7 +105,13 @@ export async function fetchOfficial(
       continue;
     }
     onStep(`${type.label} : téléchargement de ${total.toLocaleString('fr-FR')} permis…`);
-    const r = await fetch(`${BASE}/${type.rid}/csv?withColumnName=true&withColumnDescription=false&withColumnUnit=false&${f}`, { signal });
+    let r: Response;
+    try {
+      r = await fetch(`${BASE}/${type.rid}/csv?${millesime ? `millesime=${millesime}&` : ''}withColumnName=true&withColumnDescription=false&withColumnUnit=false&${f}`, { signal });
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') throw e;
+      throw new Error(`${type.label} : le téléchargement a été interrompu. Vérifiez votre connexion et réessayez.`);
+    }
     if (!r.ok) throw new Error(`${type.label} : la base officielle a répondu avec une erreur (${r.status}).`);
     const blob = await r.blob();
     // nom simple (lettres, chiffres, tirets) : certains navigateurs refusent les caractères spéciaux
@@ -112,4 +145,4 @@ export function parseAction(text: string): { query: OfficialQuery; raw: string }
 }
 
 /** Texte de réponse sans l'action (qui ne doit pas s'afficher). */
-export const stripAction = (text: string) => text.replace(/\n?\[\[PERMIS[^\]]*\]\]\n?/g, '\n').replace(/\[\[PERMIS[^\]]*$/, '');
+export const stripAction = (text: string) => text.replace(/\n?\[\[PERMIS[^\]]*\]\]\n?/g, '\n').replace(/\[(\[([A-Z]*|PERMIS[^\]]*\]?))?$/, '');

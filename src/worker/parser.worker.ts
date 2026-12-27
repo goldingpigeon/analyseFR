@@ -7,7 +7,7 @@
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
 import { detectColumns, detectDelimiter, detectEncoding, kindFromName } from '../lib/detect';
-import { depFromCode, normalizeCommune, normalizeDep, normalizeSiren, parseDate, parseNumber } from '../lib/normalize';
+import { depFromCode, isDep, normalizeCommune, normalizeDep, normalizeSiren, parseDate, parseNumber } from '../lib/normalize';
 import type { Filters, InspectResult, Mapping, SearchFile, WorkerIn, WorkerOut } from '../lib/types';
 
 const ctx = self as unknown as DedicatedWorkerGlobalScope;
@@ -16,12 +16,13 @@ const post = (m: WorkerOut, transfer: Transferable[] = []) => ctx.postMessage(m,
 const CHUNK_BYTES = 8 * 1024 * 1024;
 const MAX_RESULTS = 2_000_000;
 
-let cancelled = false;
+/** Recherches à arrêter (identifiant ; '' = espace de travail) : le chat et l'espace de travail sont indépendants. */
+const cancelled = new Set<string>();
 
 ctx.onmessage = async (e: MessageEvent<WorkerIn>) => {
   const msg = e.data;
   if (msg.type === 'cancel') {
-    cancelled = true;
+    cancelled.add(msg.reqId ?? '');
     return;
   }
   if (msg.type === 'inspect') {
@@ -37,11 +38,13 @@ ctx.onmessage = async (e: MessageEvent<WorkerIn>) => {
     return;
   }
   if (msg.type === 'search') {
-    cancelled = false;
+    cancelled.delete(msg.reqId ?? '');
     try {
       await search(msg.files, msg.filters, msg.reqId);
     } catch (err) {
       post({ type: 'error', reqId: msg.reqId, message: `Erreur pendant la lecture : ${(err as Error).message || err}` });
+    } finally {
+      cancelled.delete(msg.reqId ?? '');
     }
   }
 };
@@ -101,6 +104,7 @@ function firstSheetRows(wb: XLSX.WorkBook): unknown[][] {
 
 async function search(files: SearchFile[], filters: Filters, reqId?: string) {
   const t0 = performance.now();
+  const stopped = () => cancelled.has(reqId ?? '');
   const from = filters.from || 0;
   const to = filters.to || 99999999;
   const communeSet = filters.communes.length ? new Set(filters.communes) : null;
@@ -127,7 +131,8 @@ async function search(files: SearchFile[], filters: Filters, reqId?: string) {
     scanned++;
     const d = parseDate(r[m.date!]);
     if (!d || d < from || d > to) return;
-    const dep = m.dep != null ? normalizeDep(r[m.dep]) : '';
+    let dep = m.dep != null ? normalizeDep(r[m.dep]) : '';
+    if (dep && !isDep(dep)) dep = ''; // nom de département ou valeur inattendue : on se fie au code commune
     const code = normalizeCommune(r[m.commune!], dep);
     if (!code) return;
     if (communeSet && !communeSet.has(code)) return;
@@ -148,11 +153,11 @@ async function search(files: SearchFile[], filters: Filters, reqId?: string) {
     const f = files[fi];
     if (f.mapping.commune == null || f.mapping.date == null) continue;
     if (f.format === 'xlsx') {
-      await scanXlsx(f, fi, handleRow, progress);
+      await scanXlsx(f, fi, handleRow, progress, stopped);
     } else {
-      await scanCsv(f, fi, handleRow, progress);
+      await scanCsv(f, fi, handleRow, progress, stopped);
     }
-    if (cancelled) {
+    if (stopped()) {
       post({ type: 'cancelled', reqId });
       return;
     }
@@ -161,7 +166,7 @@ async function search(files: SearchFile[], filters: Filters, reqId?: string) {
   }
 
   const date = Int32Array.from(out.date);
-  const file = Uint8Array.from(out.file);
+  const file = Uint16Array.from(out.file);
   const lgt = Float64Array.from(out.lgt);
   const surf = Float64Array.from(out.surf);
   post(
@@ -177,7 +182,7 @@ async function search(files: SearchFile[], filters: Filters, reqId?: string) {
 type RowHandler = (r: ArrayLike<unknown>, m: Mapping, fi: number) => void;
 type ProgressFn = (bytesInFile: number, fileIndex: number, force?: boolean) => void;
 
-async function scanCsv(f: SearchFile, fi: number, handleRow: RowHandler, progress: ProgressFn) {
+async function scanCsv(f: SearchFile, fi: number, handleRow: RowHandler, progress: ProgressFn, stopped: () => boolean) {
   const { file, mapping, delimiter } = f;
   const decoder = new TextDecoder(f.encoding || 'utf-8');
   let offset = 0;
@@ -185,7 +190,7 @@ async function scanCsv(f: SearchFile, fi: number, handleRow: RowHandler, progres
   let headerSkipped = false;
 
   while (offset < file.size) {
-    if (cancelled) return;
+    if (stopped()) return;
     const buf = await file.slice(offset, offset + CHUNK_BYTES).arrayBuffer();
     offset += buf.byteLength;
     const last = offset >= file.size;
@@ -214,7 +219,7 @@ async function scanCsv(f: SearchFile, fi: number, handleRow: RowHandler, progres
   }
 }
 
-async function scanXlsx(f: SearchFile, fi: number, handleRow: RowHandler, progress: ProgressFn) {
+async function scanXlsx(f: SearchFile, fi: number, handleRow: RowHandler, progress: ProgressFn, stopped: () => boolean) {
   // Excel ne se lit pas en flux : ces fichiers sont bien plus petits que les CSV.
   progress(0, fi, true);
   const wb = XLSX.read(await f.file.arrayBuffer(), { type: 'array', dense: true });
@@ -225,7 +230,7 @@ async function scanXlsx(f: SearchFile, fi: number, handleRow: RowHandler, progre
     if (i % 20000 === 0) {
       progress(Math.round((f.file.size * i) / n), fi);
       await new Promise((r) => setTimeout(r, 0)); // laisse passer une éventuelle annulation
-      if (cancelled) return;
+      if (stopped()) return;
     }
   }
 }

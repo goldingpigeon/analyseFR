@@ -2,6 +2,7 @@ import { forwardRef, useEffect, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { FIELD_LABELS, OPTIONAL_FIELDS, type FieldKey, type InspectResult, type Mapping } from '../lib/types';
 import { fmtBytes } from '../lib/fr';
+import { Icon } from './Icon';
 
 export interface FileEntry {
   id: string;
@@ -11,12 +12,13 @@ export interface FileEntry {
   mapping: Mapping;
 }
 
+/** Une teinte par type de permis : seule exception à la couleur d'accent unique. */
 const KIND_COLORS: Record<string, string> = {
-  Logements: 'bg-aqua/15 text-aqua-soft border-aqua/30',
-  'Locaux non résidentiels': 'bg-sun/15 text-sun border-sun/30',
-  "Permis d'aménager": 'bg-coral/15 text-coral-soft border-coral/30',
-  'Permis de démolir': 'bg-[#b49bff]/15 text-[#cbb8ff] border-[#b49bff]/30',
-  Autre: 'bg-mist/10 text-mist border-mist/30',
+  Logements: 'bg-sky-400/12 text-sky-200',
+  'Locaux non résidentiels': 'bg-orange-400/12 text-orange-200',
+  "Permis d'aménager": 'bg-emerald-400/12 text-emerald-200',
+  'Permis de démolir': 'bg-rose-400/12 text-rose-200',
+  Autre: 'bg-white/8 text-muted',
 };
 export const kindClass = (k: string) => KIND_COLORS[k] || KIND_COLORS.Autre;
 
@@ -44,23 +46,23 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
     <motion.li
       ref={ref}
       layout
-      initial={{ opacity: 0, y: -36, scale: 0.9 }}
-      animate={{ opacity: 1, y: 0, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.18 } }}
-      transition={{ type: 'spring', stiffness: 380, damping: 18, mass: 0.9, delay: index * 0.06 }}
-      className="card p-4 sm:p-5"
+      initial={{ opacity: 0, y: -8 }}
+      animate={{ opacity: 1, y: 0 }}
+      exit={{ opacity: 0, transition: { duration: 0.15 } }}
+      transition={{ duration: 0.25, delay: index * 0.04 }}
+      className="min-w-0 rounded-xl border border-white/8 bg-raised p-4"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="truncate font-display text-lg font-medium" title={entry.file.name}>
+            <span className="max-w-full truncate font-medium text-white" title={entry.file.name}>
               {entry.file.name}
             </span>
             {info && (
-              <span className={`rounded-full border px-2 py-0.5 text-xs ${kindClass(info.kind)}`}>{info.kind}</span>
+              <span className={`rounded-md px-2 py-0.5 text-xs ${kindClass(info.kind)}`}>{info.kind}</span>
             )}
           </div>
-          <div className="mt-1 text-xs text-mist">
+          <div className="mt-1 text-xs text-muted">
             {fmtBytes(entry.file.size)}
             {info && !info.error && (
               <>
@@ -75,36 +77,33 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
         <button
           type="button"
           onClick={onRemove}
-          className="grid h-8 w-8 shrink-0 cursor-pointer place-items-center rounded-full text-mist transition hover:bg-coral/15 hover:text-coral"
+          className="btn-icon -mt-1 -mr-1 shrink-0"
           aria-label={`Retirer ${entry.file.name}`}
           title="Retirer ce fichier"
         >
-          ✕
+          <Icon name="close" />
         </button>
       </div>
 
       <div className="mt-3">
-        {entry.status === 'inspecting' && <p className="text-sm text-mist">Lecture des colonnes…</p>}
-        {entry.status === 'error' && <p className="text-sm text-coral">{info?.error || 'Fichier illisible.'}</p>}
+        {entry.status === 'inspecting' && <p className="text-sm text-muted">Lecture des colonnes…</p>}
+        {entry.status === 'error' && <p className="text-sm text-danger">{info?.error || 'Fichier illisible.'}</p>}
         {entry.status === 'ready' && ok && !editing && (
-          <div className="flex flex-wrap items-center gap-2">
-            <motion.span
-              initial={{ scale: 0.6, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              transition={{ type: 'spring', stiffness: 500, damping: 15, delay: 0.15 }}
-              className="rounded-full bg-aqua/15 px-3 py-1 font-display text-sm font-medium text-aqua"
-            >
-              Colonnes reconnues ✓
-            </motion.span>
-            <Chip label="Commune" col={info!.headers[mapping.commune!]} strong />
-            <Chip label="Date" col={info!.headers[mapping.date!]} strong />
-            {OPTIONAL_FIELDS.filter((k) => mapping[k] != null).map((k) => (
-              <Chip key={k} label={FIELD_LABELS[k]} col={info!.headers[mapping[k]!]} />
-            ))}
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-muted">
+            <span className="flex items-center gap-1.5 text-fg">
+              <Icon name="check" className="size-4 text-accent" /> Colonnes reconnues
+            </span>
+            <span title={(['commune', 'date', ...OPTIONAL_FIELDS] as FieldKey[]).filter((k) => mapping[k] != null).map((k) => `${FIELD_LABELS[k]} : ${info!.headers[mapping[k]!]}`).join('\n')}>
+              {[info!.headers[mapping.commune!], info!.headers[mapping.date!]].join(', ')}
+              {(() => {
+                const n = OPTIONAL_FIELDS.filter((k) => mapping[k] != null).length;
+                return n ? ` et ${n} autre${n > 1 ? 's' : ''}` : '';
+              })()}
+            </span>
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="cursor-pointer text-xs text-mist underline decoration-mist/40 underline-offset-4 hover:text-foam"
+              className="cursor-pointer underline decoration-white/30 underline-offset-4 hover:text-white"
             >
               Modifier
             </button>
@@ -119,14 +118,14 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
               className="overflow-hidden"
             >
               {!ok && (
-                <p className="mb-3 text-sm text-coral">
+                <p className="mb-3 text-sm text-danger">
                   Colonnes non reconnues : choisissez la colonne du code commune et celle de la date d'autorisation.
                 </p>
               )}
               <div className="grid gap-3 sm:grid-cols-2">
                 {(['commune', 'date', ...OPTIONAL_FIELDS] as FieldKey[]).map((k) => (
-                  <label key={k} className="block text-xs text-mist">
-                    <span className={k === 'commune' || k === 'date' ? 'font-semibold text-foam' : ''}>
+                  <label key={k} className="block text-xs text-muted">
+                    <span className={k === 'commune' || k === 'date' ? 'font-semibold text-fg' : ''}>
                       {FIELD_LABELS[k]}
                       {(k === 'commune' || k === 'date') && ' *'}
                     </span>
@@ -156,7 +155,7 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
                 <button
                   type="button"
                   onClick={() => setEditing(false)}
-                  className="mt-3 cursor-pointer text-sm text-aqua underline decoration-aqua/40 underline-offset-4"
+                  className="btn btn-ghost btn-sm mt-3"
                 >
                   Valider ces colonnes
                 </button>
@@ -168,16 +167,3 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
     </motion.li>
   );
 });
-
-function Chip({ label, col, strong }: { label: string; col?: string; strong?: boolean }) {
-  return (
-    <span
-      className={`rounded-full border px-2.5 py-0.5 text-xs ${
-        strong ? 'border-aqua/30 text-foam' : 'border-mist/20 text-mist'
-      }`}
-      title={col}
-    >
-      {label} : <span className="font-mono">{col}</span>
-    </span>
-  );
-}
