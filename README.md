@@ -25,8 +25,8 @@ Tout se passe dans votre navigateur : **aucun fichier n'est envoyé sur internet
 - Filtres : période (Du / Au + raccourcis), codes communes, département.
 - Résultats : cartes de synthèse, vue « Par commune », tri par colonne, tableau virtualisé
   (fluide même avec des centaines de milliers de lignes).
-- **Exporter pour Excel** : CSV en UTF-8 avec BOM et points-virgules, qui s'ouvre
-  directement dans Excel en français.
+- **Exporter pour Excel** : vrai fichier `.xlsx` (codes communes et SIREN gardent leurs zéros).
+  Au-delà de 100 000 lignes, l'export passe en CSV, qui s'ouvre aussi dans Excel en français.
 
 ## Installation
 
@@ -45,7 +45,7 @@ npm run dev
 Puis ouvrez l'adresse affichée (en général http://localhost:5173).
 
 Pour tester sans télécharger les vrais fichiers, cliquez sur
-**« Essayer avec le fichier d'exemple »** : il charge `public/exemple-permis.csv`
+**« Essayer avec un exemple »** : il charge `public/exemple-permis.csv`
 (20 permis fictifs).
 
 ## Construire la version finale
@@ -111,8 +111,25 @@ La clé reste dans Supabase ; seuls les utilisateurs connectés peuvent appeler 
 - **Historique** : exécutez une fois `supabase/migrations/20261128000000_conversations.sql` dans
   Supabase → **SQL Editor**. Chaque utilisateur ne voit que ses propres conversations.
   Les pièces jointes (images, PDF) ne sont pas conservées, seulement leur nom.
-- **Google** : Supabase → **Authentication → Sign In / Providers → Google**, avec un identifiant
-  OAuth créé dans Google Cloud (URI de redirection : `https://<projet>.supabase.co/auth/v1/callback`).
+- **Mise à jour de décembre 2026** : après les scripts `conversations` et `abonnements` (voir plus
+  bas), exécutez `supabase/migrations/20261227000000_corrections.sql`. Il protège la formule des
+  autres utilisateurs, affiche la date de fin d'un abonnement résilié et rend le message décompté
+  quand l'assistant échoue. Il peut être relancé sans risque.
+
+### Activer « Continuer avec Google »
+
+1. [Google Cloud](https://console.cloud.google.com) → **API et services → Écran de consentement
+   OAuth** : type « Externe », nom de l'application, votre e-mail, puis **publiez l'application**
+   (en mode test, seuls les comptes que vous listez peuvent se connecter).
+2. **Identifiants → Créer → ID client OAuth → Application Web** :
+   - Origine JavaScript autorisée : `https://goldingpigeon.github.io`
+   - URI de redirection autorisé : `https://<projet>.supabase.co/auth/v1/callback`
+3. Supabase → **Authentication → Sign In / Providers → Google** : activez, puis collez l'ID client
+   et le code secret.
+4. Supabase → **Authentication → URL Configuration** : *Site URL* et *Redirect URLs* contiennent
+   `https://goldingpigeon.github.io/analyseFR/` (et `http://localhost:5173/` pour le développement).
+
+Le site détecte seul si Google est activé ; rien à changer dans le code.
 
 ## Abonnements (Gratuit / Pro / Max)
 
@@ -125,14 +142,16 @@ La clé reste dans Supabase ; seuls les utilisateurs connectés peuvent appeler 
 1. Supabase → **SQL Editor** : exécutez `supabase/migrations/20261129000000_abonnements.sql`,
    puis la ligne indiquée tout en bas pour vous déclarer administrateur (avec votre adresse).
 2. Menu du compte → **Administration** : offrez Pro ou Max à une adresse e-mail.
-3. Paiements (Stripe) — quand vous êtes prêt :
+3. Paiements (Stripe). Faites tout en **mode test** d'abord, puis recommencez en mode réel :
    - Stripe → Produits : créez « Pro » (5 €/mois) et « Max » (15 €/mois) ; notez les identifiants `price_…`.
    - Stripe → Développeurs → Webhooks : point de terminaison
      `https://<projet>.supabase.co/functions/v1/stripe-webhook`, événements `checkout.session.completed`,
      `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
-   - Stripe → Paramètres → Portail client : activez-le (résiliation, changement de formule, factures).
-   - Supabase → Edge Functions → Secrets : `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`,
-     `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX`.
+   - Stripe → Paramètres → Portail client : activez-le avec la résiliation, les factures et le
+     **changement de formule** (ajoutez-y Pro et Max : c'est ce qui permet de passer de l'un à l'autre).
+   - Supabase → Edge Functions → Secrets : `STRIPE_SECRET_KEY` (`sk_…`), `STRIPE_WEBHOOK_SECRET` (`whsec_…`),
+     `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX`. Les quatre viennent du même mode (test ou réel).
+   - Essai : en mode test, payez avec la carte `4242 4242 4242 4242`, une date future et n'importe quel code.
    Tant que ces secrets manquent, les boutons « Choisir Pro / Max » indiquent « bientôt disponible ».
 
 ## Où trouver les fichiers

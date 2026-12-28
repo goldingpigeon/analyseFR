@@ -11,10 +11,11 @@ Deno.serve(async (req) => {
     const s = stripe();
     const db = admin();
     if (!s || !db) return json(503, { code: 'not_configured', error: 'Les paiements ne sont pas encore disponibles.' });
-    const { data } = await db.from('subscriptions').select('stripe_customer_id').eq('user_id', user.id).maybeSingle();
+    const { data, error } = await db.from('subscriptions').select('stripe_customer_id').eq('user_id', user.id).maybeSingle();
+    if (error) throw new Error(error.message);
     if (!data?.stripe_customer_id) return json(404, { error: "Aucun abonnement payant n'est associé à ce compte." });
     const body = await req.json().catch(() => ({}));
-    const portal = await s.billingPortal.sessions.create({ customer: data.stripe_customer_id, return_url: safeReturnUrl(body?.returnUrl) });
+    const portal = await s.billingPortal.sessions.create({ customer: data.stripe_customer_id, locale: 'fr', return_url: safeReturnUrl(body?.returnUrl) });
     return json(200, { url: portal.url });
   } catch (e) {
     console.error(e);

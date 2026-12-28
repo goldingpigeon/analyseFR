@@ -18,13 +18,14 @@ const urlError = (() => {
   const q = read(window.location.search);
   const code = h.get('error') || q.get('error');
   if (!code) return null;
+  const detail = h.get('error_code') || q.get('error_code') || '';
   let desc = (h.get('error_description') || q.get('error_description') || code).replace(/\+/g, ' ');
   try {
     desc = decodeURIComponent(desc); // parfois encodé deux fois (%3A → :)
   } catch {
     /* déjà lisible */
   }
-  return { code, desc };
+  return { code, detail, desc };
 })();
 
 export const supabase: SupabaseClient | null = url && key ? createClient(url, key) : null;
@@ -40,10 +41,11 @@ export function useSession() {
   const [recovery, setRecovery] = useState(false);
   useEffect(() => {
     if (!supabase) return;
-    supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
-      setLoading(false);
-    });
+    supabase.auth
+      .getSession()
+      .then(({ data }) => setSession(data.session))
+      .catch(() => {}) // session illisible : on affiche simplement la page d'accueil
+      .finally(() => setLoading(false));
     const { data } = supabase.auth.onAuthStateChange((event, s) => {
       setSession(s);
       if (event === 'PASSWORD_RECOVERY') setRecovery(true);
@@ -54,16 +56,18 @@ export function useSession() {
 }
 
 /**
- * Erreur renvoyée par Supabase dans l'adresse après une connexion Google ratée
+ * Erreur renvoyée par Supabase dans l'adresse après une connexion Google ratée ou un lien d'e-mail périmé
  * (#error=…&error_description=… ou ?error=…). On la lit une fois puis on nettoie l'adresse.
  */
 export function takeAuthError(): string | null {
   if (!urlError) return null;
-  const { code, desc } = urlError;
+  const { code, detail, desc } = urlError;
   if (window.location.hash.includes('error') || window.location.search.includes('error')) {
     window.history.replaceState(null, '', window.location.pathname);
   }
   const d = desc.toLowerCase();
+  // Supabase renvoie aussi « access_denied » pour un lien d'e-mail périmé : à tester en premier.
+  if (detail === 'otp_expired' || d.includes('email link')) return 'Ce lien reçu par e-mail a expiré ou a déjà été utilisé. Connectez-vous, ou demandez un nouveau lien.';
   if (d.includes('exchange external code') || d.includes('invalid_client') || d.includes('unauthorized'))
     return `Connexion Google refusée : l'identifiant ou le « Client secret » Google saisi dans Supabase est incorrect. (${desc})`;
   if (d.includes('database error')) return `Connexion Google : Supabase n'a pas pu créer le compte. (${desc})`;
@@ -113,24 +117,29 @@ export async function updatePassword(password: string) {
 
 /** Connexion avec Google : redirige vers Google puis revient sur le site. */
 export async function signInWithGoogle() {
-  const { error } = await supabase!.auth.signInWithOAuth({ provider: 'google', options: { redirectTo: redirectTo() } });
+  const { error } = await supabase!.auth.signInWithOAuth({
+    provider: 'google',
+    options: { redirectTo: redirectTo(), queryParams: { prompt: 'select_account' } }, // toujours laisser choisir le compte
+  });
   if (error) throw new Error(frError(error.message));
 }
 
-/** Vérifie si la connexion Google est activée dans Supabase (pour ne pas envoyer vers une page d'erreur). */
-export async function googleEnabled(): Promise<boolean> {
+/** La connexion Google est-elle activée dans Supabase ? null = impossible à vérifier (réseau). */
+export async function googleEnabled(): Promise<boolean | null> {
   if (!url || !key) return false;
   try {
     const r = await fetch(`${url}/auth/v1/settings`, { headers: { apikey: key } });
+    if (!r.ok) return null;
     const j = await r.json();
     return !!j?.external?.google;
   } catch {
-    return false;
+    return null;
   }
 }
 
 export async function signOut() {
-  await supabase?.auth.signOut();
+  // « local » : ne déconnecte que cet appareil ; hors ligne, la session locale est quand même effacée.
+  await supabase?.auth.signOut({ scope: 'local' });
 }
 
 function frError(msg: string): string {

@@ -1,26 +1,21 @@
 import { useRef, useState } from 'react';
-import { motion } from 'framer-motion';
+import { Icon } from './Icon';
 
-const ACCEPT = /\.(csv|txt|xlsx|xls|xlsm)$/i;
+const ACCEPT = /\.(csv|txt|tsv|xlsx|xls|xlsm)$/i;
 
-export function DropZone({ onFiles, compact }: { onFiles: (files: File[], rejected: string[]) => void; compact: boolean }) {
+export function DropZone({ onFiles, onSample, compact }: { onFiles: (files: File[], rejected: string[]) => void; onSample: () => void; compact: boolean }) {
   const [over, setOver] = useState(false);
   const depth = useRef(0);
   const input = useRef<HTMLInputElement>(null);
 
   const take = (list: FileList | null) => {
-    if (!list) return;
+    if (!list?.length) return;
     const all = Array.from(list);
     onFiles(all.filter((f) => ACCEPT.test(f.name)), all.filter((f) => !ACCEPT.test(f.name)).map((f) => f.name));
   };
 
   return (
-    <motion.div
-      role="button"
-      tabIndex={0}
-      aria-label="Déposez votre fichier CSV ici ou cliquez pour choisir"
-      onClick={() => input.current?.click()}
-      onKeyDown={(e) => (e.key === 'Enter' || e.key === ' ') && input.current?.click()}
+    <div
       onDragEnter={(e) => {
         e.preventDefault();
         depth.current++;
@@ -37,56 +32,36 @@ export function DropZone({ onFiles, compact }: { onFiles: (files: File[], reject
         setOver(false);
         take(e.dataTransfer.files);
       }}
-      animate={{ scale: over ? 1.015 : 1 }}
-      whileHover={{ scale: over ? 1.015 : 1.006 }}
-      transition={{ type: 'spring', stiffness: 300, damping: 20 }}
-      className={`group relative isolate cursor-pointer outline-none ${compact ? 'py-7' : 'py-14 sm:py-20'}`}
+      className={`flex flex-col items-center justify-center gap-4 rounded-xl border border-dashed px-5 text-center transition-colors ${compact ? 'py-6' : 'py-12'} ${
+        over ? 'border-accent bg-accent/10' : 'border-white/20 bg-ink/50'
+      }`}
     >
-      {/* halo : opacité/transform uniquement */}
-      <div
-        className={`absolute -inset-1 -z-10 rounded-[2rem] bg-gradient-to-r from-aqua/40 via-aqua-soft/30 to-coral/40 blur-xl ${
-          over ? 'drop-glow' : 'drop-idle'
-        }`}
-      />
-      <div
-        className={`absolute inset-0 -z-10 rounded-[1.75rem] border-2 border-dashed transition-colors duration-300 ${
-          over ? 'border-aqua bg-aqua/10' : 'border-aqua/30 bg-deep/80 group-hover:border-aqua/60 group-focus-visible:border-aqua'
-        }`}
-      />
-      <div className="flex flex-col items-center gap-3 px-6 text-center">
-        <motion.div
-          animate={over ? { y: [0, -8, 0], rotate: [0, -6, 6, 0] } : { y: 0, rotate: 0 }}
-          transition={over ? { duration: 0.9, repeat: Infinity, ease: 'easeInOut' } : { type: 'spring' }}
-          className={`grid place-items-center rounded-full bg-aqua/15 text-aqua ${compact ? 'h-12 w-12' : 'h-16 w-16 sm:h-20 sm:w-20'}`}
-        >
-          <svg viewBox="0 0 24 24" className={compact ? 'h-6 w-6' : 'h-8 w-8 sm:h-10 sm:w-10'} fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-            <path d="M12 16V4" />
-            <path d="m6 10 6 6 6-6" />
-            <path d="M4 20c2-1.5 4-1.5 6 0s4 1.5 6 0 4-1.5 4-1.5" />
-          </svg>
-        </motion.div>
-        <p className={`font-display font-semibold ${compact ? 'text-lg' : 'text-2xl sm:text-3xl'}`}>
-          {over ? 'Lâchez, on plonge !' : 'Déposez votre fichier CSV ici'}
-        </p>
-        <p className="text-sm text-mist">
-          ou <span className="text-aqua underline decoration-aqua/40 underline-offset-4">cliquez pour choisir</span> · CSV ou
-          Excel (.xlsx) · plusieurs fichiers possibles
-        </p>
+      <div>
+        <p className="font-medium text-white">{over ? 'Lâchez vos fichiers ici' : compact ? 'Ajouter d’autres fichiers' : 'Déposez vos fichiers de permis ici'}</p>
+        <p className="mt-1 text-sm text-muted">CSV ou Excel, jusqu’à environ 1 Go. Ils sont lus sur votre appareil, jamais envoyés.</p>
+      </div>
+      <div className="flex flex-wrap justify-center gap-2">
+        <button type="button" className="btn btn-ghost" onClick={() => input.current?.click()}>
+          <Icon name="upload" /> Choisir des fichiers
+        </button>
         {!compact && (
-          <p className="text-xs text-mist/70">Les fichiers sont lus dans votre navigateur. Rien n'est envoyé sur internet.</p>
+          <button type="button" className="btn btn-quiet" onClick={onSample}>
+            Essayer avec un exemple
+          </button>
         )}
       </div>
       <input
         ref={input}
         type="file"
         multiple
-        accept=".csv,.txt,.xlsx,.xls,.xlsm,text/csv"
+        aria-label="Choisir des fichiers CSV ou Excel"
+        accept=".csv,.txt,.tsv,.xlsx,.xls,.xlsm,text/csv"
         className="hidden"
         onChange={(e) => {
           take(e.target.files);
           e.target.value = '';
         }}
       />
-    </motion.div>
+    </div>
   );
 }

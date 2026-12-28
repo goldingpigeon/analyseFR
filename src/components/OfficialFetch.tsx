@@ -6,6 +6,7 @@ import { fmtDate, fmtInt } from '../lib/fr';
 import { isoToDateInt } from '../lib/normalize';
 import type { Results } from '../lib/types';
 import type { AnalyzeTabular } from './Chat';
+import { Icon } from './Icon';
 import { Quark } from './Quark';
 import { PlanBadge } from './Pricing';
 import { FEATURE_TEXT, usePlan, type Feature } from '../lib/plan';
@@ -35,7 +36,7 @@ export function OfficialFetchCard({
   const [error, setError] = useState<string | null>(null);
   const [items, setItems] = useState<{ f: OfficialFile; results: Results }[]>([]);
   const abort = useRef<AbortController | null>(null);
-  const { can, openPricing } = usePlan();
+  const { can, need, openPricing } = usePlan();
   // une commune : Pro ; plusieurs communes ou un département : Max
   const feature: Feature = query.deps.length || query.communes.length > 1 ? 'depts' : 'fetch';
   const allowed = can(feature);
@@ -45,18 +46,20 @@ export function OfficialFetchCard({
     started.add(id);
     setState('running');
     setError(null);
-    abort.current = new AbortController();
+    const ctrl = (abort.current = new AbortController());
     try {
-      const files = await fetchOfficial(query, setStep, abort.current.signal);
+      const files = await fetchOfficial(query, setStep, ctrl.signal);
       const out: { f: OfficialFile; results: Results }[] = [];
       for (const f of files) {
         setStep(`${f.type.label} : analyse sur votre appareil…`);
-        const r = await analyzeTabular(f.file, () => {});
+        const r = await analyzeTabular(f.file, () => {}, ctrl.signal);
         if (r.results) out.push({ f, results: r.results });
       }
+      abort.current = null; // terminé : quitter la page n'annule plus rien
       setItems(out);
       setState('done');
     } catch (e) {
+      if (abort.current !== ctrl) return; // une nouvelle récupération a pris le relais
       if ((e as Error).name === 'AbortError') {
         setState('idle');
         return;
@@ -68,7 +71,11 @@ export function OfficialFetchCard({
 
   useEffect(() => {
     if (autoStart && allowed && !started.has(id)) run();
-    return () => abort.current?.abort();
+    return () => {
+      if (!abort.current) return;
+      abort.current.abort();
+      started.delete(id); // interrompue en quittant la page : pourra repartir au retour
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -79,7 +86,7 @@ export function OfficialFetchCard({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="mt-4 rounded-2xl border border-white/15 bg-white/[0.03] p-4"
+      className="mt-4 rounded-xl border border-white/10 bg-panel p-4"
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5">
@@ -87,14 +94,14 @@ export function OfficialFetchCard({
         </div>
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-white">Permis officiels — {zoneLabel(query)}</p>
-          <p className="mt-0.5 text-xs text-mist">
+          <p className="mt-0.5 text-xs text-muted">
             {types}
             {query.from ? ` · depuis le ${fmtDate(isoToDateInt(query.from))}` : ' · toutes dates (depuis 2013)'} · source : ministère (Sitadel)
           </p>
 
-          {state === 'idle' && !allowed && <p className="mt-3 text-sm text-mist">{FEATURE_TEXT[feature]}</p>}
+          {state === 'idle' && !allowed && <p className="mt-3 text-sm text-muted">{FEATURE_TEXT[feature]}</p>}
           {state === 'idle' && (
-            <button type="button" onClick={run} className="mt-3 rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85">
+            <button type="button" onClick={run} className="mt-3 btn btn-primary btn-sm">
               {allowed ? 'Récupérer les permis' : 'Voir les formules'}
               {!allowed && <PlanBadge plan={feature === 'depts' ? 'max' : 'pro'} />}
             </button>
@@ -119,23 +126,23 @@ export function OfficialFetchCard({
                     <button
                       key={f.type.id}
                       type="button"
-                      onClick={() => exportResultsByDate(results, f.file.name)}
-                      className="rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85"
+                      onClick={() => need('docs') && exportResultsByDate(results, f.file.name.replace(/\.csv$/, ''))}
+                      className="btn btn-primary btn-sm"
                     >
-                      ⬇ {f.type.label} ({fmtInt(results.code.length)}) en Excel
+                      <Icon name="download" /> {f.type.label} ({fmtInt(results.code.length)}) en Excel
                     </button>
                   ))}
                   <button
                     type="button"
                     onClick={() => onOpenFiles(items.map((x) => x.f.file), query)}
-                    className="rounded-full border border-white/25 px-4 py-2 text-sm text-white transition hover:border-white/50 hover:bg-white/10"
+                    className="btn btn-ghost btn-sm"
                   >
-                    Ouvrir dans l'espace de travail ↗
+                    Ouvrir dans l'espace de travail
                   </button>
                 </div>
               </div>
             ) : (
-              <p className="mt-3 text-sm text-mist">Aucun permis ne correspond à cette demande.</p>
+              <p className="mt-3 text-sm text-muted">Aucun permis ne correspond à cette demande.</p>
             ))}
         </div>
       </div>
@@ -164,6 +171,10 @@ export function OfficialPanel({
   const feature: Feature = deps.length || communes.length > 1 ? 'depts' : 'fetch';
   const go = async () => {
     setError(null);
+    if (!communes.length && !deps.length) {
+      setError('Indiquez d’abord une commune (code INSEE) ou un département dans les filtres.');
+      return;
+    }
     if (!need(feature)) return;
     if (!types.length) {
       setError('Choisissez au moins un type de fichier.');
@@ -183,11 +194,10 @@ export function OfficialPanel({
   };
 
   return (
-    <div className="card p-4 sm:p-5">
-      <p className="font-display text-base font-medium text-white">Ou récupérez directement les permis officiels</p>
-      <p className="mt-1 text-xs text-mist">
-        Sans téléchargement manuel : seuls les permis de la commune ou du département indiqués dans les filtres
-        (et depuis la date « Du ») sont récupérés auprès du ministère.
+    <div className="rounded-xl border border-white/8 bg-raised p-4">
+      <h3 className="font-medium text-white">Récupérer les permis officiels</h3>
+      <p className="mt-1 text-sm text-muted">
+        Directement depuis la base Sitadel du ministère, pour la commune ou le département de vos filtres, à partir de la date « Du ».
       </p>
       <div className="mt-3 flex flex-wrap gap-2">
         {OFFICIAL_TYPES.map((t) => {
@@ -198,7 +208,7 @@ export function OfficialPanel({
               type="button"
               aria-pressed={on}
               onClick={() => setTypes((ts) => (on ? ts.filter((x) => x !== t.id) : [...ts, t.id]))}
-              className={`rounded-full border px-3 py-1.5 text-xs transition ${on ? 'border-white bg-white text-black' : 'border-white/20 text-mist hover:text-white'}`}
+              className="chip"
             >
               {t.label}
             </button>
@@ -210,15 +220,15 @@ export function OfficialPanel({
           type="button"
           onClick={go}
           disabled={busy}
-          className="rounded-full bg-white px-4 py-2 text-sm font-medium text-black transition hover:bg-white/85 disabled:opacity-50"
+          className="btn btn-primary btn-sm"
         >
           {busy ? 'Récupération…' : 'Récupérer les permis officiels'}
           {!busy && !can(feature) && <PlanBadge plan={feature === 'depts' ? 'max' : 'pro'} />}
         </button>
         {busy && <span className="thinking-text text-xs">{step}</span>}
-        {!busy && !communes.length && !deps.length && <span className="text-xs text-mist">Indiquez d'abord une commune ou un département ci-dessous.</span>}
+        {!busy && !communes.length && !deps.length && <span className="text-xs text-muted">Indiquez d'abord une commune ou un département dans les filtres.</span>}
       </div>
-      {error && <p role="alert" className="mt-2 text-sm text-red-200">{error}</p>}
+      {error && <p role="alert" className="alert mt-3">{error}</p>}
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { AnimatePresence, motion } from 'framer-motion';
 import type { Results } from '../lib/types';
 import { fmtDate, fmtInt, fmtNum } from '../lib/fr';
 import { kindClass } from './FileCard';
+import { Icon } from './Icon';
 
 export type View = 'list' | 'group';
 type Dir = 'asc' | 'desc';
@@ -119,16 +120,16 @@ const LIST_COLS: Col<ListKey>[] = [
   { key: 'surf', label: 'Surface (m²)', detail: true, align: 'right' },
 ];
 const LIST_GRID_MAIN = 'minmax(8.5rem,1fr) minmax(10rem,1fr)';
-const LIST_GRID_DETAILS = `10rem 11.5rem minmax(9.5rem,1fr) minmax(9rem,1fr) minmax(11rem,1.6fr) 7.5rem 6.5rem 7rem`;
+const LIST_GRID_DETAILS = `9.5rem 11.5rem minmax(12rem,1fr) 10.5rem minmax(11rem,1.6fr) 7.5rem 7.5rem 8.5rem`;
 
 const GROUP_COLS: Col<GroupKey>[] = [
   { key: 'code', label: 'Code commune', main: true },
-  { key: 'count', label: 'Nombre de permis', main: true },
+  { key: 'count', label: 'Nombre de permis', main: true, align: 'right' },
   { key: 'latest', label: 'Dernière autorisation', main: true },
 ];
 const GROUP_GRID = 'minmax(8rem,1fr) minmax(8rem,1fr) minmax(10rem,1fr)';
 
-const ROW_H = 58;
+const ROW_H = 46;
 
 export function ResultsTable({
   results,
@@ -183,27 +184,26 @@ export function ResultsTable({
 
   const cols = view === 'list' ? LIST_COLS.filter((c) => details || !c.detail) : GROUP_COLS;
   const grid = view === 'list' ? (details ? LIST_GRID_DETAILS : LIST_GRID_MAIN) : GROUP_GRID;
-  const minW = view === 'list' && details ? 'min-w-[1080px]' : '';
+  const minW = view === 'list' && details ? 'min-w-[1240px]' : '';
   const sort = view === 'list' ? listSort : groupSort;
 
   if (!count) {
     return (
       <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} className="card px-6 py-14 text-center">
-        <div className="text-5xl">🐚</div>
-        <p className="mt-3 font-display text-xl font-semibold">Aucun permis ne correspond à ces critères.</p>
-        <p className="mt-1 text-sm text-mist">Essayez d'élargir la période ou de retirer le filtre commune / département.</p>
+        <p className="font-medium text-white">Aucun permis ne correspond à ces critères.</p>
+        <p className="mt-1 text-sm text-muted">Essayez d'élargir la période ou de retirer le filtre commune / département.</p>
       </motion.div>
     );
   }
 
   return (
     <div className="card overflow-hidden p-0">
-      <div ref={scrollRef} className="scroll-ocean relative h-[min(68vh,720px)] overflow-auto" role="table" aria-rowcount={count}>
+      <div ref={scrollRef} className="scroll-thin relative max-h-[min(68vh,720px)] overflow-auto" role="table" aria-rowcount={count}>
         <div className={minW}>
           <div
             ref={headerRef}
             role="row"
-            className="sticky top-0 z-10 grid border-b border-aqua/15 bg-deep/95 backdrop-blur"
+            className="sticky top-0 z-10 grid border-b border-white/10 bg-raised"
             style={{ gridTemplateColumns: grid }}
           >
             {cols.map((c) => {
@@ -215,14 +215,12 @@ export function ResultsTable({
                   role="columnheader"
                   aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}
                   onClick={() => (view === 'list' ? onListSort(c.key as ListKey) : onGroupSort(c.key as GroupKey))}
-                  className={`flex cursor-pointer items-center gap-1 px-4 py-3 text-left transition-colors hover:text-aqua ${
-                    c.main ? 'font-display text-sm font-semibold text-foam sm:text-base' : 'text-xs font-medium text-mist'
-                  } ${c.align === 'right' ? 'justify-end text-right' : ''} ${active ? '!text-aqua' : ''}`}
+                  className={`flex cursor-pointer items-center gap-1 px-4 py-3 text-left whitespace-nowrap text-[13px] font-medium transition-colors hover:text-white ${
+                    active ? 'text-white' : 'text-muted'
+                  } ${c.align === 'right' ? 'flex-row-reverse text-right' : ''}`}
                 >
                   {c.label}
-                  <span className={`text-xs transition-transform duration-200 ${active ? 'opacity-100' : 'opacity-0'} ${sort.dir === 'asc' && active ? 'rotate-180' : ''}`}>
-                    ▼
-                  </span>
+                  <Icon name="chevronDown" className={`size-3.5 text-accent transition-transform duration-200 ${active ? 'opacity-100' : 'opacity-0'} ${sort.dir === 'asc' && active ? 'rotate-180' : ''}`} />
                 </button>
               );
             })}
@@ -237,27 +235,26 @@ export function ResultsTable({
                 gridTemplateColumns: grid,
                 animationDelay: animate ? `${v.index * 28}ms` : undefined,
               };
-              const zebra = v.index % 2 ? 'bg-white/[0.015]' : '';
               if (view === 'group') {
                 const g = groupOrder[v.index];
                 return (
-                  <div key={v.key} role="row" style={style} className={`absolute inset-x-0 top-0 grid items-center border-b border-white/5 transition-colors hover:bg-aqua/5 ${zebra} ${animate ? 'row-in' : ''}`}>
-                    <div className="px-4 font-display text-xl font-semibold tracking-wide text-aqua-soft">{groups.codes[g]}</div>
-                    <div className="px-4 font-display text-xl font-semibold tabular-nums">{fmtInt(groups.counts[g])}</div>
-                    <div className="px-4 font-display text-lg tabular-nums">{fmtDate(groups.latest[g])}</div>
+                  <div key={v.key} role="row" style={style} className={`absolute inset-x-0 top-0 grid items-center border-b border-white/5 transition-colors hover:bg-white/[0.05] ${animate ? 'row-in' : ''}`}>
+                    <div className="px-4 font-medium text-white tabular-nums">{groups.codes[g]}</div>
+                    <div className="px-4 text-right font-medium text-white tabular-nums">{fmtInt(groups.counts[g])}</div>
+                    <div className="px-4 text-sm text-fg tabular-nums">{fmtDate(groups.latest[g])}</div>
                   </div>
                 );
               }
               const i = listOrder[v.index];
               const label = results.labels[results.file[i]] || '';
               return (
-                <div key={v.key} role="row" style={style} className={`absolute inset-x-0 top-0 grid items-center border-b border-white/5 transition-colors hover:bg-aqua/5 ${zebra} ${animate ? 'row-in' : ''}`}>
-                  <div className="px-4 font-display text-xl font-semibold tracking-wide text-aqua-soft">{results.code[i]}</div>
-                  <div className="px-4 font-display text-lg tabular-nums">{fmtDate(results.date[i])}</div>
+                <div key={v.key} role="row" style={style} className={`absolute inset-x-0 top-0 grid items-center border-b border-white/5 transition-colors hover:bg-white/[0.05] ${animate ? 'row-in' : ''}`}>
+                  <div className="px-4 font-medium text-white tabular-nums">{results.code[i]}</div>
+                  <div className="px-4 text-sm text-fg tabular-nums">{fmtDate(results.date[i])}</div>
                   {details && (
                     <>
-                      <div className="px-4">
-                        <span className={`inline-block max-w-full truncate rounded-full border px-2 py-0.5 text-xs ${kindClass(label)}`} title={label}>
+                      <div className="flex px-4">
+                        <span className={`block max-w-full truncate rounded-md px-2 py-0.5 text-xs ${kindClass(label)}`} title={label}>
                           {label}
                         </span>
                       </div>
@@ -276,7 +273,7 @@ export function ResultsTable({
       </div>
       <AnimatePresence>
         {count > 12 && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-t border-aqua/10 px-4 py-2 text-xs text-mist">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-t border-white/8 px-4 py-2 text-xs text-muted">
             {fmtInt(count)} lignes · cliquez sur un en-tête pour trier
           </motion.div>
         )}
@@ -287,8 +284,8 @@ export function ResultsTable({
 
 function Cell({ v, mono, right }: { v: string; mono?: boolean; right?: boolean }) {
   return (
-    <div className={`truncate px-4 text-sm text-mist ${mono ? 'font-mono text-xs' : ''} ${right ? 'text-right tabular-nums' : ''}`} title={v}>
-      {v || <span className="text-mist/40">—</span>}
+    <div className={`truncate px-4 text-sm text-muted ${mono ? 'text-[13px] tabular-nums' : ''} ${right ? 'text-right tabular-nums' : ''}`} title={v}>
+      {v || <span className="text-muted/40">—</span>}
     </div>
   );
 }

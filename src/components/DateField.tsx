@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { Icon } from './Icon';
 
 /** Champ date toujours au format français jj/mm/aaaa (le champ natif suit la langue du navigateur),
  *  avec un bouton calendrier qui ouvre le sélecteur natif. Valeur échangée : AAAA-MM-JJ. */
@@ -34,11 +35,11 @@ export function DateField({ label, value, onChange, min, max }: { label: string;
   };
 
   return (
-    <label className="block text-sm text-mist">
+    <label className="block text-sm text-muted">
       {label}
       <div className="relative mt-1">
         <input
-          className={`field pr-11 tabular-nums ${bad ? '!border-coral' : ''}`}
+          className={`field pr-11 tabular-nums ${bad ? '!border-danger' : ''}`}
           inputMode="numeric"
           placeholder="jj/mm/aaaa"
           value={text}
@@ -51,12 +52,12 @@ export function DateField({ label, value, onChange, min, max }: { label: string;
             setText(v.slice(0, 10));
           }}
           onBlur={commit}
-          onKeyDown={(e) => e.key === 'Enter' && commit()}
+          onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
         />
         <button
           type="button"
           aria-label={`Choisir la date (${label})`}
-          className="absolute inset-y-0 right-1 my-1 grid w-9 cursor-pointer place-items-center rounded-lg text-aqua transition hover:bg-aqua/10"
+          className="absolute inset-y-0 right-1 my-1 grid w-9 cursor-pointer place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-white"
           onClick={() => {
             const p = picker.current;
             if (!p) return;
@@ -67,10 +68,7 @@ export function DateField({ label, value, onChange, min, max }: { label: string;
             }
           }}
         >
-          <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
-            <rect x="3" y="5" width="18" height="16" rx="3" />
-            <path d="M3 10h18M8 3v4M16 3v4" />
-          </svg>
+          <Icon name="calendar" className="size-5" />
         </button>
         <input
           ref={picker}
@@ -84,7 +82,7 @@ export function DateField({ label, value, onChange, min, max }: { label: string;
           onChange={(e) => onChange(e.target.value)}
         />
       </div>
-      {bad && <span className="mt-1 block text-xs text-coral">Date invalide, format jj/mm/aaaa.</span>}
+      {bad && <span className="mt-1 block text-xs text-danger">Date invalide, format jj/mm/aaaa.</span>}
     </label>
   );
 }

@@ -23,7 +23,7 @@ const RULES: Record<FieldKey, Rule> = {
     test: (h) => h.includes('DATE') && h.includes('AUTORIS'),
   },
   dep: {
-    exact: ['DEP', 'DEPARTEMENT', 'CODE_DEPARTEMENT', 'DEP_CODE', 'CODE_DEP', 'DPT'],
+    exact: ['DEP', 'DEP_CODE', 'CODE_DEP', 'CODE_DEPARTEMENT', 'DEPARTEMENT', 'DPT'], // les codes avant les noms
     test: (h) => h.startsWith('DEP') && !h.includes('DEPOT') && !h.includes('DEPENS'),
   },
   num: {

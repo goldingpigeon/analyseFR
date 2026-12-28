@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import { openPortal, PLANS, startCheckout, usePlan, type Plan } from '../lib/plan';
-import { fmtDate } from '../lib/fr';
+import { useEffect, useState } from 'react';
+import { hasOpenSubscription, openPortal, PLANS, startCheckout, subscriptionLine, usePlan, type Plan } from '../lib/plan';
+import { CloseButton, Modal } from './Modal';
+import { Icon } from './Icon';
 
 const ORDER: Plan[] = ['free', 'pro', 'max'];
 
@@ -17,53 +17,40 @@ export function PricingCards({
 }) {
   return (
     <div className="grid gap-4 md:grid-cols-3">
-      {ORDER.map((p, i) => {
+      {ORDER.map((p) => {
         const info = PLANS[p];
         const featured = p === 'pro';
         const isCurrent = current === p;
+        const label = isCurrent
+          ? 'Votre formule'
+          : busy === p
+            ? 'Redirection…'
+            : p === 'free'
+              ? current ? 'Revenir à Gratuit' : 'Commencer gratuitement'
+              : `Choisir ${info.name}`;
         return (
-          <motion.div
-            key={p}
-            initial={{ opacity: 0, y: 16 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: '-40px' }}
-            transition={{ duration: 0.5, delay: i * 0.08, ease: [0.22, 1, 0.36, 1] }}
-            className={`relative flex flex-col rounded-3xl border p-6 ${
-              featured ? 'border-white/60 bg-white/[0.06] shadow-[0_30px_90px_-40px_rgba(255,255,255,0.35)]' : 'border-white/15 bg-white/[0.02]'
-            }`}
-          >
-            {featured && (
-              <span className="absolute -top-3 left-6 rounded-full bg-white px-3 py-1 text-[11px] font-semibold tracking-wide text-black">Le plus choisi</span>
-            )}
-            <p className="text-sm text-mist">{info.tagline}</p>
-            <h3 className="mt-1 font-display text-2xl font-medium text-white">{info.name}</h3>
-            <p className="mt-4 flex items-baseline gap-1 text-white">
-              <span className="font-display text-5xl font-medium tracking-tight">{info.price} €</span>
-              <span className="text-sm text-mist">/ mois</span>
+          <div key={p} className={`flex flex-col rounded-2xl border p-6 ${featured ? 'border-accent/70 bg-accent/[0.05]' : 'border-white/10 bg-raised/60'}`}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 className="font-display text-xl font-medium text-white">{info.name}</h3>
+              {featured && <span className="rounded-md bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">Recommandé</span>}
+            </div>
+            <p className="mt-1 text-sm text-muted">{info.tagline}</p>
+            <p className="mt-5 flex items-baseline gap-1.5 text-white">
+              <span className="font-display text-4xl font-semibold tracking-tight">{info.price} €</span>
+              <span className="text-sm text-muted">par mois</span>
             </p>
-            <ul className="mt-6 flex-1 space-y-2.5 text-sm text-foam">
+            <ul className="mt-5 flex-1 space-y-2.5 text-sm leading-5 text-fg">
               {info.perks.map((perk) => (
                 <li key={perk} className="flex gap-2.5">
-                  <span aria-hidden className="mt-0.5 text-white">✓</span>
+                  <Icon name="check" className="mt-0.5 size-4 text-accent" />
                   <span>{perk}</span>
                 </li>
               ))}
             </ul>
-            <button
-              type="button"
-              disabled={isCurrent || busy === p}
-              onClick={() => onChoose(p)}
-              className={`mt-7 w-full rounded-full px-5 py-3 text-sm font-semibold transition disabled:cursor-default ${
-                isCurrent
-                  ? 'border border-white/25 text-mist'
-                  : featured
-                    ? 'bg-white text-black hover:bg-white/85'
-                    : 'border border-white/25 text-white hover:border-white/60 hover:bg-white/5'
-              }`}
-            >
-              {isCurrent ? 'Votre formule' : busy === p ? 'Redirection…' : p === 'free' ? 'Commencer gratuitement' : `Choisir ${info.name}`}
+            <button type="button" disabled={isCurrent || !!busy} onClick={() => onChoose(p)} className={`btn mt-6 w-full ${featured && !isCurrent ? 'btn-primary' : 'btn-ghost'}`}>
+              {label}
             </button>
-          </motion.div>
+          </div>
         );
       })}
     </div>
@@ -71,88 +58,87 @@ export function PricingCards({
 }
 
 /** Fenêtre « Mon abonnement » dans l'application. */
-export function PricingModal({ open, reason, onClose }: { open: boolean; reason?: string; onClose: () => void }) {
+export function PricingModal({
+  open,
+  reason,
+  onClose,
+  signedIn,
+  onNeedAccount,
+}: {
+  open: boolean;
+  reason?: string;
+  onClose: () => void;
+  signedIn: boolean;
+  /** Formule choisie sans être connecté : on crée d'abord un compte. */
+  onNeedAccount: (p: Plan) => void;
+}) {
   const { status, plan, refresh } = usePlan();
   const [busy, setBusy] = useState<Plan | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const subscribed = hasOpenSubscription(status);
 
-  const choose = async (p: Plan) => {
-    if (p === 'free') return onClose();
+  useEffect(() => {
+    if (!open) return;
+    setMsg(null);
+    setBusy(null);
+    refresh();
+    // bouton « Précédent » depuis Stripe : la page revient telle quelle, on la débloque
+    const back = (e: PageTransitionEvent) => e.persisted && (setBusy(null), refresh());
+    window.addEventListener('pageshow', back);
+    return () => window.removeEventListener('pageshow', back);
+  }, [open, refresh]);
+
+  /** Redirige vers Stripe, ou explique pourquoi ce n'est pas possible. */
+  const go = async (p: Plan, call: ReturnType<typeof openPortal>) => {
     setMsg(null);
     setBusy(p);
-    const r = await startCheckout(p);
+    const r = await call;
+    if (r.url) {
+      window.location.href = r.url; // « Redirection… » reste affiché jusqu'au départ
+      return;
+    }
     setBusy(null);
-    if (r.url) window.location.href = r.url;
-    else if (r.code === 'not_configured') setMsg('Les paiements en ligne arrivent bientôt. Revenez d’ici peu pour passer à ' + PLANS[p].name + '.');
-    else setMsg(r.error ?? 'Le paiement n’a pas pu démarrer.');
+    setMsg(r.code === 'not_configured' ? 'Les paiements en ligne arrivent bientôt.' : r.error ?? 'Stripe n’a pas pu s’ouvrir. Réessayez dans un instant.');
   };
 
-  const manage = async () => {
-    setMsg(null);
-    const r = await openPortal();
-    if (r.url) window.location.href = r.url;
-    else setMsg(r.code === 'not_configured' ? 'Les paiements en ligne arrivent bientôt.' : r.error ?? 'Impossible d’ouvrir l’espace client.');
+  const choose = (p: Plan) => {
+    if (!signedIn) return onNeedAccount(p);
+    if (p === 'free') return subscribed ? go(p, openPortal()) : onClose();
+    return go(p, startCheckout(p));
   };
 
-  const sub = status.subscription;
   return (
-    <AnimatePresence>
-      {open && (
-        <motion.div
-          className="fixed inset-0 z-40 overflow-y-auto bg-black/80 p-4 backdrop-blur-sm sm:p-8"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          onMouseDown={(e) => e.target === e.currentTarget && onClose()}
-          onAnimationComplete={() => refresh()}
-        >
-          <motion.section
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="pricing-title"
-            initial={{ opacity: 0, y: 18 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: 10 }}
-            className="mx-auto max-w-5xl rounded-3xl border border-white/15 bg-[#0d0d0d] p-6 sm:p-9"
-          >
-            <div className="mb-6 flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs tracking-[0.18em] text-mist uppercase">Mon abonnement</p>
-                <h2 id="pricing-title" className="mt-2 font-display text-3xl text-white">
-                  Formule actuelle : {PLANS[plan].name}
-                </h2>
-                <p className="mt-2 text-sm text-mist">
-                  {status.gift
-                    ? `Formule ${PLANS[status.gift].name} offerte.`
-                    : sub && plan !== 'free'
-                      ? `Abonnement ${PLANS[sub.plan].name}${sub.current_period_end ? `, renouvelé le ${fmtDate(Number(sub.current_period_end.slice(0, 10).replace(/-/g, '')))}` : ''}.`
-                      : 'Passez à Pro ou Max quand vous voulez, sans engagement.'}{' '}
-                  Messages aujourd’hui : {status.used_today} / {plan === 'max' ? 'illimité' : PLANS[plan].messages}.
-                </p>
-              </div>
-              <button type="button" onClick={onClose} aria-label="Fermer" className="rounded-full border border-white/15 px-3 py-1.5 text-mist hover:text-white">
-                ✕
-              </button>
-            </div>
-            {reason && <p className="mb-5 rounded-2xl border border-white/20 bg-white/[0.05] px-4 py-3 text-sm text-white">{reason}</p>}
-            <PricingCards current={plan} onChoose={choose} busy={busy} />
-            {msg && <p role="status" className="mt-5 rounded-2xl border border-white/15 bg-white/[0.04] px-4 py-3 text-sm text-white">{msg}</p>}
-            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 text-xs text-mist">
-              <span>Prix TTC, sans engagement : résiliable à tout moment depuis l’espace client.</span>
-              {sub && (
-                <button type="button" onClick={manage} className="text-white underline decoration-white/30 underline-offset-4">
-                  Gérer mon abonnement (factures, changement, résiliation)
-                </button>
-              )}
-            </div>
-          </motion.section>
-        </motion.div>
-      )}
-    </AnimatePresence>
+    <Modal open={open} onClose={onClose} labelledBy="pricing-title" className="max-w-5xl p-5 sm:p-8">
+      <div className="mb-6 flex items-start justify-between gap-4">
+        <div>
+          <h2 id="pricing-title" className="font-display text-2xl font-medium text-white">
+            {signedIn ? 'Mon abonnement' : 'Choisissez votre formule'}
+          </h2>
+          <p className="mt-1.5 text-sm text-muted">
+            {signedIn ? subscriptionLine(status) : 'Commencez gratuitement, changez quand vous voulez.'}
+            {signedIn && !status.setupMissing && ` ${Math.min(status.used_today, PLANS[plan].messages)} ${plan === 'max' ? 'messages envoyés' : `messages sur ${PLANS[plan].messages} utilisés`} aujourd’hui.`}
+          </p>
+        </div>
+        <CloseButton onClick={onClose} />
+      </div>
+      {reason && <p className="note mb-5">{reason}</p>}
+      <PricingCards current={signedIn ? plan : undefined} onChoose={choose} busy={busy} />
+      {msg && <p role="alert" className="alert mt-5">{msg}</p>}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
+        <span className="flex items-center gap-2">
+          <Icon name="lock" /> Paiement sécurisé par Stripe. Prix TTC, sans engagement.
+        </span>
+        {subscribed && (
+          <button type="button" disabled={!!busy} onClick={() => go(plan, openPortal())} className="btn btn-ghost btn-sm">
+            Factures et résiliation
+          </button>
+        )}
+      </div>
+    </Modal>
   );
 }
 
 /** Petit badge « Pro » / « Max » sur un bouton réservé. */
 export function PlanBadge({ plan }: { plan: Plan }) {
-  return <span className="ml-1.5 rounded-full bg-white/90 px-1.5 py-0.5 text-[9px] font-bold tracking-wide text-black uppercase">{PLANS[plan].name}</span>;
+  return <span className="rounded border border-current px-1 py-px text-[10px] leading-3 font-semibold opacity-80">{PLANS[plan].name}</span>;
 }

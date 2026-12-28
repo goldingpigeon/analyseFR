@@ -2,6 +2,7 @@ import { useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { ChatPanel, type AnalyzeTabular, type ChatState } from './Chat';
 import { Sidebar } from './Sidebar';
+import { Icon } from './Icon';
 import { Quark } from './Quark';
 import { AccountMenu } from './AccountMenu';
 import { pickGreeting } from '../lib/greetings';
@@ -46,23 +47,21 @@ export function HomeGreeting({
   const greetKey = chat.epoch;
   const chatting = chat.messages.length > 0;
 
-  const initiale = (prenom || email || '?').trim()[0]?.toUpperCase() ?? '?';
-  const chips: { label: string; action: () => void }[] = [
+  /** Exemples : remplissent le champ, l'utilisateur relit puis envoie. */
+  const ideas = [
+    'Les permis de Millau (12145) depuis janvier, en Excel',
+    'Quelles communes de l’Aveyron créent le plus de logements ?',
+    'Rédige un courrier pour proposer mes services à un promoteur',
+  ];
+  const shortcuts: { label: string; action: () => void }[] = [
     { label: '30 derniers jours', action: () => onPreset('30j') },
     { label: 'Depuis le 1er janvier', action: () => onPreset('ytd') },
     { label: '12 derniers mois', action: () => onPreset('12m') },
-    { label: "Essayer avec l'exemple", action: onSample },
-    { label: "Ouvrir l'espace de travail ↗", action: onOpenWorkspace },
+    { label: 'Fichier d’exemple', action: onSample },
   ];
 
-  const menuIcon = (
-    <svg viewBox="0 0 20 20" className="size-5" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden>
-      <path d="M3 5h14M3 10h14M3 15h9" />
-    </svg>
-  );
-
   return (
-    <div className="landing-page flex min-h-dvh text-foam">
+    <div className="flex min-h-dvh text-fg">
       {/* Historique — ordinateur */}
       <AnimatePresence initial={false}>
         {sideOpen && (
@@ -72,7 +71,7 @@ export function HomeGreeting({
             animate={{ width: 288, opacity: 1 }}
             exit={{ width: 0, opacity: 0 }}
             transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-            className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-r border-white/10 bg-black/40 backdrop-blur lg:block"
+            className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-r border-white/10 bg-panel lg:block"
           >
             <div className="h-full w-72">
               <Sidebar chat={chat} account={account} />
@@ -85,13 +84,13 @@ export function HomeGreeting({
       <AnimatePresence>
         {drawer && (
           <motion.div className="fixed inset-0 z-40 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/70" onClick={() => setDrawer(false)} />
+            <div className="absolute inset-0 bg-black/60" onClick={() => setDrawer(false)} />
             <motion.aside
               initial={{ x: '-100%' }}
               animate={{ x: 0 }}
               exit={{ x: '-100%' }}
               transition={{ type: 'spring', stiffness: 380, damping: 38 }}
-              className="absolute inset-y-0 left-0 w-[86%] max-w-80 border-r border-white/10 bg-[#0b0b0b]"
+              className="absolute inset-y-0 left-0 w-[86%] max-w-80 border-r border-white/10 bg-panel"
             >
               <Sidebar chat={chat} account={account} onClose={() => setDrawer(false)} />
             </motion.aside>
@@ -99,61 +98,53 @@ export function HomeGreeting({
         )}
       </AnimatePresence>
 
-      <div className="flex min-w-0 flex-1 flex-col px-5 sm:px-8">
+      <div className="flex min-w-0 flex-1 flex-col px-4 sm:px-8">
         <div className="mx-auto flex w-full max-w-5xl flex-1 flex-col">
-          <header className="flex items-center justify-between gap-3 border-b border-white/10 py-5">
+          <header className="flex items-center justify-between gap-3 py-3.5">
             <div className="flex items-center gap-3">
               <button
                 type="button"
                 onClick={() => setDrawer(true)}
                 aria-label="Ouvrir l'historique"
-                className="grid size-9 place-items-center rounded-full border border-white/15 text-mist transition hover:border-white/40 hover:text-white lg:hidden"
+                className="btn-icon lg:!hidden"
               >
-                {menuIcon}
+                <Icon name="menu" className="size-5" />
               </button>
               <button
                 type="button"
                 onClick={() => setSideOpen((o) => !o)}
                 aria-label={sideOpen ? "Masquer l'historique" : "Afficher l'historique"}
                 title={sideOpen ? "Masquer l'historique" : "Afficher l'historique"}
-                className="hidden size-9 place-items-center rounded-full border border-white/15 text-mist transition hover:border-white/40 hover:text-white lg:grid"
+                className="btn-icon !hidden lg:!grid"
               >
-                {menuIcon}
+                <Icon name="menu" className="size-5" />
               </button>
-              <Quark active={false} size={28} />
+              <Quark active={false} size={26} />
             </div>
-            <div className={sideOpen ? 'lg:hidden' : ''}>
-              <AccountMenu variant="header" {...account} />
+            <div className="flex items-center gap-2">
+              <button type="button" onClick={onOpenWorkspace} className="btn btn-ghost btn-sm">
+                <Icon name="table" /> Espace de travail
+              </button>
+              <div className={sideOpen ? 'lg:hidden' : ''}>
+                <AccountMenu variant="header" {...account} />
+              </div>
             </div>
           </header>
 
-          <main className={`flex flex-1 flex-col items-center py-10 sm:py-14 ${chatting ? 'justify-start' : 'justify-center'}`}>
-            <div className="w-full max-w-2xl">
+          <main className={`flex flex-1 flex-col items-center ${chatting ? 'pt-6' : 'justify-center pt-6 pb-20'}`}>
+            <div className={`flex w-full max-w-3xl flex-col ${chatting ? 'flex-1' : ''}`}>
               <AnimatePresence mode="wait" initial={true}>
                 {!chatting && (
-                  <motion.div key={greetKey} exit={{ opacity: 0, y: -12, transition: { duration: 0.2 } }}>
-                    <motion.p
-                      className="mb-4 flex items-center justify-center gap-3 text-xs tracking-[0.2em] text-mist uppercase"
-                      initial={{ opacity: 0, y: 8 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ duration: 0.5 }}
-                    >
-                      <motion.span
-                        className="size-1.5 rounded-full bg-white"
-                        animate={{ opacity: [1, 0.3, 1] }}
-                        transition={{ duration: 2.4, repeat: Infinity, ease: 'easeInOut' }}
-                      />
-                      {greeting.kicker}
-                    </motion.p>
+                  <motion.div key={greetKey} exit={{ opacity: 0, y: -12, transition: { duration: 0.15 } }}>
                     <motion.h1
-                      className="text-center font-display text-4xl leading-tight font-medium tracking-[-0.04em] text-balance text-white sm:text-6xl"
-                      initial={{ opacity: 0, y: 18, filter: 'blur(6px)' }}
-                      animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
-                      transition={{ duration: 0.7, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
+                      className="text-center font-display text-3xl leading-tight font-medium tracking-[-0.025em] text-balance text-white sm:text-[2.75rem]"
+                      initial={{ opacity: 0, y: 10 }}
+                      animate={{ opacity: 1, y: 0 }}
+                      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
                     >
                       {greeting.pieces.map((p, i) =>
                         p.name ? (
-                          <span key={i} className="text-white/55">
+                          <span key={i} className="text-accent">
                             {p.text}
                           </span>
                         ) : (
@@ -168,36 +159,40 @@ export function HomeGreeting({
               <ChatPanel chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} onOpenFiles={onOpenFiles} />
 
               {!chatting && (
-                <motion.div
-                  className="mt-5 flex flex-wrap justify-center gap-2"
-                  initial="hide"
-                  animate="show"
-                  variants={{ show: { transition: { staggerChildren: 0.06, delayChildren: 0.5 } } }}
-                >
-                  {chips.map((c) => (
-                    <motion.button
-                      key={c.label}
-                      type="button"
-                      onClick={c.action}
-                      variants={{ hide: { opacity: 0, y: 8 }, show: { opacity: 1, y: 0 } }}
-                      whileHover={{ y: -2 }}
-                      whileTap={{ scale: 0.96 }}
-                      className="rounded-full border border-white/12 bg-white/[0.03] px-4 py-2 text-sm text-mist transition-colors hover:border-white/35 hover:text-white"
-                    >
-                      {c.label}
-                    </motion.button>
-                  ))}
-                </motion.div>
+                <div className="mt-8 grid gap-6 sm:grid-cols-2">
+                  <section aria-labelledby="t-idees">
+                    <h2 id="t-idees" className="px-3 text-sm font-medium text-muted">Demander à l’assistant</h2>
+                    <ul className="mt-1">
+                      {ideas.map((q) => (
+                        <li key={q}>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              chat.setDraft(q);
+                              document.getElementById('message')?.focus();
+                            }}
+                            className="w-full cursor-pointer rounded-lg px-3 py-2 text-left text-sm leading-5 text-fg transition-colors hover:bg-white/[0.06]"
+                          >
+                            {q}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  </section>
+                  <section aria-labelledby="t-fichiers">
+                    <h2 id="t-fichiers" className="px-3 text-sm font-medium text-muted">Filtrer mes propres fichiers</h2>
+                    <div className="mt-3 flex flex-wrap gap-2 px-3">
+                      {shortcuts.map((c) => (
+                        <button key={c.label} type="button" onClick={c.action} className="chip">
+                          {c.label}
+                        </button>
+                      ))}
+                    </div>
+                  </section>
+                </div>
               )}
             </div>
           </main>
-
-          <footer className="flex flex-col-reverse gap-3 border-t border-white/10 py-5 text-xs text-mist sm:flex-row sm:items-center sm:justify-between">
-            <span>
-              <span className="text-white">tamim k.</span> · 2026
-            </span>
-            <span>L'espace de travail reste 100 % local.</span>
-          </footer>
         </div>
       </div>
     </div>
