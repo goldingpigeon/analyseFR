@@ -1,106 +1,51 @@
-import { useState, type ReactNode } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
-import type { ChatState } from './Chat';
-import type { AccountActions } from './AccountMenu';
-import { Sidebar, type Page } from './Sidebar';
-import { Icon } from './Icon';
+import type { ReactNode } from 'react';
+import { AccountMenu, type AccountActions } from './AccountMenu';
+import { Logo } from './Logo';
 import { usePlan } from '../lib/plan';
 
-/** Cadre de l'application connectée : panneau latéral, barre du haut, page (chat ou espace de travail). */
-export function AppShell({
-  chat,
-  account,
-  page,
-  onNavigate,
-  children,
-}: {
-  chat: ChatState;
-  account: AccountActions;
-  page: Page;
-  onNavigate: (p: Page) => void;
-  children: ReactNode;
-}) {
+export type Page = 'home' | 'chat' | 'workspace';
+const TABS: { id: Page; label: string; short?: string }[] = [
+  { id: 'home', label: 'Accueil' },
+  { id: 'chat', label: 'Assistant' },
+  { id: 'workspace', label: 'Espace de travail', short: 'Espace' },
+];
+
+/** Cadre de l'application connectée : navigation en haut, page en dessous. */
+export function AppShell({ account, page, busy, onNavigate, children }: { account: AccountActions; page: Page; busy: boolean; onNavigate: (p: Page) => void; children: ReactNode }) {
   const { plan } = usePlan();
-  const [sideOpen, setSideOpen] = useState(true); // ordinateur : panneau visible
-  const [drawer, setDrawer] = useState(false); // téléphone : panneau en tiroir
-  const nav = { chat, account, page, onNavigate };
-
   return (
-    <div className="flex min-h-dvh text-fg">
-      <AnimatePresence initial={false}>
-        {sideOpen && (
-          <motion.aside
-            key="side"
-            initial={{ width: 0, opacity: 0 }}
-            animate={{ width: 272, opacity: 1 }}
-            exit={{ width: 0, opacity: 0 }}
-            transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="sticky top-0 hidden h-dvh shrink-0 overflow-hidden border-r border-white/10 lg:block"
-          >
-            <div className="h-full w-[271px]">
-              <Sidebar {...nav} onClose={(why) => why === 'button' && setSideOpen(false)} />
-            </div>
-          </motion.aside>
-        )}
-      </AnimatePresence>
-
-      <AnimatePresence>
-        {drawer && (
-          <motion.div className="fixed inset-0 z-40 lg:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-            <div className="absolute inset-0 bg-black/60" onClick={() => setDrawer(false)} />
-            <motion.aside
-              initial={{ x: '-100%' }}
-              animate={{ x: 0 }}
-              exit={{ x: '-100%' }}
-              transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className="absolute inset-y-0 left-0 w-[86%] max-w-80 border-r border-white/10 bg-panel"
-            >
-              <Sidebar {...nav} onClose={() => setDrawer(false)} />
-            </motion.aside>
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-20 flex h-14 shrink-0 items-center gap-1 bg-ink px-3 sm:px-4">
-          <button type="button" onClick={() => setDrawer(true)} aria-label="Ouvrir le panneau" className="btn-icon lg:!hidden">
-            <Icon name="menu" className="size-5" />
-          </button>
-          {!sideOpen && (
-            <button type="button" onClick={() => setSideOpen(true)} aria-label="Afficher le panneau" title="Afficher le panneau" className="btn-icon !hidden lg:!grid">
-              <Icon name="panel" className="size-[1.15rem]" />
-            </button>
-          )}
-          {page === 'workspace' ? (
-            <h1 className="px-2 font-display text-lg font-medium whitespace-nowrap text-white">Espace de travail</h1>
-          ) : (
-            <span className={`px-2 font-display text-lg font-semibold tracking-tight text-white ${sideOpen ? 'lg:hidden' : ''}`}>analyseFR</span>
-          )}
-          <div className="ml-auto flex items-center gap-1">
-            {plan === 'free' && (
-              <button type="button" onClick={account.onOpenPricing} className="btn btn-sm text-accent hover:bg-accent/10">
-                <Icon name="sparkle" className="size-4 fill-current" /> <span className="max-sm:sr-only">Passer à l’offre supérieure</span>
-              </button>
-            )}
-            {(chat.messages.length > 0 || page === 'workspace') && (
+    <div className="flex min-h-dvh flex-col text-fg">
+      <header className="sticky top-0 z-30 border-b border-line bg-ink">
+        <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-3 px-4 sm:px-6 md:gap-8">
+          <Logo compact />
+          <nav aria-label="Pages" className="flex h-full gap-0.5 md:gap-2">
+            {TABS.map((t) => (
               <button
+                key={t.id}
                 type="button"
-                disabled={chat.busy}
-                onClick={() => {
-                  chat.startNew();
-                  onNavigate('chat');
-                }}
-                aria-label="Démarrer un nouveau chat"
-                title="Nouveau chat"
-                className="btn-icon disabled:opacity-40 lg:!hidden"
+                onClick={() => onNavigate(t.id)}
+                aria-label={t.label}
+                aria-current={page === t.id ? 'page' : undefined}
+                className={`relative flex h-full cursor-pointer items-center gap-2 px-2 text-sm whitespace-nowrap transition-colors md:px-3 ${page === t.id ? 'text-white' : 'text-muted hover:text-white'}`}
               >
-                <Icon name="compose" className="size-5" />
+                <span className={t.short ? 'max-md:hidden' : ''}>{t.label}</span>
+                {t.short && <span className="md:hidden">{t.short}</span>}
+                {t.id === 'chat' && busy && page !== 'chat' && <span className="size-1.5 animate-pulse rounded-full bg-accent" title="Réponse en cours" />}
+                {page === t.id && <span className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-action md:inset-x-3" />}
+              </button>
+            ))}
+          </nav>
+          <div className="ml-auto flex items-center gap-3">
+            {plan === 'free' && (
+              <button type="button" onClick={account.onOpenPricing} className="btn btn-ghost btn-sm max-md:!hidden">
+                Passer à Pro
               </button>
             )}
+            <AccountMenu {...account} />
           </div>
-        </header>
-        {children}
-      </div>
+        </div>
+      </header>
+      {children}
     </div>
   );
 }

@@ -86,7 +86,7 @@ export function AdminModal({ open, onClose }: { open: boolean; onClose: () => vo
       </form>
       {error && <p role="alert" className="alert mt-3">{error}</p>}
 
-      <ul className="mt-6 divide-y divide-white/10 rounded-2xl border border-white/10">
+      <ul className="mt-6 divide-y divide-white/10 rounded-2xl border border-line">
         {gifts.length === 0 && <li className="px-4 py-4 text-sm text-muted">Aucun abonnement offert pour l’instant.</li>}
         {gifts.map((g) => (
           <li key={g.email} className="flex items-center gap-3 px-4 py-3">

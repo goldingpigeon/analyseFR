@@ -203,7 +203,7 @@ export function ResultsTable({
           <div
             ref={headerRef}
             role="row"
-            className="sticky top-0 z-10 grid border-b border-white/10 bg-raised"
+            className="sticky top-0 z-10 grid border-b border-line bg-raised"
             style={{ gridTemplateColumns: grid }}
           >
             {cols.map((c) => {
@@ -273,7 +273,7 @@ export function ResultsTable({
       </div>
       <AnimatePresence>
         {count > 12 && (
-          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-t border-white/8 px-4 py-2 text-xs text-muted">
+          <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="border-t border-line px-4 py-2 text-xs text-muted">
             {fmtInt(count)} lignes · cliquez sur un en-tête pour trier
           </motion.div>
         )}

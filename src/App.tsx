@@ -5,8 +5,9 @@ import { DropZone } from './components/DropZone';
 import { FileCard, type FileEntry } from './components/FileCard';
 import { defaultFilters, FiltersPanel, type FilterState } from './components/FiltersPanel';
 import { AuthDialog, type AuthMode } from './components/AuthDialog';
-import { AppShell } from './components/AppShell';
-import { HomeGreeting } from './components/HomeGreeting';
+import { AppShell, type Page } from './components/AppShell';
+import { ChatPage } from './components/ChatPage';
+import { Home } from './components/Home';
 import { OfficialPanel } from './components/OfficialFetch';
 import { Landing } from './components/Landing';
 import { PricingModal } from './components/Pricing';
@@ -76,6 +77,7 @@ export default function App() {
   const [view, setView] = useState<View>('list');
   const [details, setDetails] = useState(() => window.innerWidth >= 1024); // téléphone : code et date suffisent
   const [showWorkspace, setShowWorkspace] = useState(false);
+  const [page, setPage] = useState<'home' | 'chat'>('home'); // quand l'espace de travail n'est pas affiché
   const [authOpen, setAuthOpen] = useState(false);
   const [authMode, setAuthMode] = useState<AuthMode>('connexion');
   const { session, loading: sessionLoading, recovery, endRecovery } = useSession();
@@ -458,7 +460,8 @@ export default function App() {
         : `${plural(ready.length, 'fichier prêt', 'fichiers prêts')}${needsColumns ? ' (ceux sans colonnes reconnues seront ignorés)' : ''}`;
 
   const workspace = (
-      <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
+      <main className="mx-auto flex w-full max-w-[90rem] flex-col gap-5 px-4 py-6 sm:px-6">
+      <h1 className="title text-2xl sm:text-3xl">Espace de travail</h1>
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_25rem]">
           {/* 1. Fichiers */}
           <section aria-labelledby="t-files" className="card flex min-w-0 flex-col gap-4 p-5">
@@ -559,15 +562,17 @@ export default function App() {
 
   if (session) {
     const closeSettings = () => setSettingsOpen(false);
+    const go = (p: Page) => {
+      setShowWorkspace(p === 'workspace');
+      if (p !== 'workspace') setPage(p);
+      window.scrollTo(0, 0);
+    };
     return shell(
       <>
         <AppShell
-          chat={chat}
-          page={showWorkspace ? 'workspace' : 'chat'}
-          onNavigate={(p) => {
-            setShowWorkspace(p === 'workspace');
-            window.scrollTo(0, 0);
-          }}
+          page={showWorkspace ? 'workspace' : page}
+          busy={chat.busy}
+          onNavigate={go}
           account={{
             prenom: firstName(session),
             email: session.user.email ?? '',
@@ -576,14 +581,25 @@ export default function App() {
             onOpenAdmin: () => setAdminOpen(true),
             onSignOut: async () => {
               await signOut();
-              setShowWorkspace(false);
+              go('home');
             },
           }}
         >
           {showWorkspace ? (
             workspace
+          ) : page === 'home' ? (
+            <Home
+              prenom={firstName(session)}
+              chat={chat}
+              onChat={() => go('chat')}
+              onWorkspace={() => go('workspace')}
+              onSample={() => {
+                loadSample();
+                go('workspace');
+              }}
+            />
           ) : (
-            <HomeGreeting prenom={firstName(session)} chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} onOpenFiles={openFiles} />
+            <ChatPage chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} onOpenFiles={openFiles} />
           )}
         </AppShell>
         <SettingsModal
@@ -596,7 +612,7 @@ export default function App() {
           }}
           onSignedOut={() => {
             closeSettings();
-            setShowWorkspace(false);
+            go('home');
           }}
           onConversationsCleared={() => {
             chat.stop();

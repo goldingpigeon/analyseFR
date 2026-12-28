@@ -29,7 +29,7 @@ export function PricingCards({
               ? current ? 'Revenir à Gratuit' : 'Commencer gratuitement'
               : `Choisir ${info.name}`;
         return (
-          <div key={p} className={`flex flex-col rounded-2xl border p-6 ${featured ? 'border-accent/70 bg-accent/[0.05]' : 'border-white/10 bg-raised/60'}`}>
+          <div key={p} className={`flex flex-col rounded-2xl border p-6 ${featured ? 'border-accent/70 bg-accent/[0.05]' : 'border-line bg-raised/60'}`}>
             <div className="flex items-center justify-between gap-2">
               <h3 className="font-display text-xl font-medium text-white">{info.name}</h3>
               {featured && <span className="rounded-md bg-accent/15 px-2 py-0.5 text-xs font-medium text-accent">Recommandé</span>}

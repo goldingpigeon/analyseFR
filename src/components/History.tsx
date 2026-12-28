@@ -1,43 +1,14 @@
-import { useRef, useState, type ReactNode } from 'react';
+import { useRef, useState } from 'react';
 import type { ChatState } from './Chat';
-import { Icon, type IconName } from './Icon';
-import { AccountMenu, type AccountActions } from './AccountMenu';
-
-export type Page = 'chat' | 'workspace';
+import { Icon } from './Icon';
 
 /** Compare sans tenir compte des accents ni des majuscules. */
 const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
-const ROW = 'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-default disabled:opacity-50';
-
-function NavRow({ icon, active, disabled, onClick, children }: { icon: IconName; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
-  return (
-    <button type="button" disabled={disabled} onClick={onClick} aria-current={active ? 'page' : undefined} className={`${ROW} ${active ? 'bg-raised text-white' : 'text-fg hover:bg-white/[0.08]'}`}>
-      <Icon name={icon} className="size-[1.15rem]" /> <span className="truncate">{children}</span>
-    </button>
-  );
-}
-
-export function Sidebar({
-  chat,
-  account,
-  page,
-  onNavigate,
-  onClose,
-}: {
-  chat: ChatState;
-  account: AccountActions;
-  page: Page;
-  onNavigate: (p: Page) => void;
-  /** Replie le panneau (ordinateur) ou ferme le tiroir (téléphone). */
-  onClose: (reason: 'button' | 'choice') => void;
-}) {
-  const [search, setSearch] = useState<string | null>(null); // null = champ masqué
-  const go = (p: Page) => {
-    onNavigate(p);
-    onClose('choice');
-  };
-  const wanted = fold(search ?? '');
+/** Conversations enregistrées : nouvelle, recherche, renommer, supprimer. */
+export function HistoryPanel({ chat, onChoose }: { chat: ChatState; onChoose?: () => void }) {
+  const [search, setSearch] = useState('');
+  const wanted = fold(search);
   const list = wanted ? chat.list.filter((c) => fold(c.title).includes(wanted)) : chat.list;
   const [confirm, setConfirm] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
@@ -58,62 +29,26 @@ export function Sidebar({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex h-14 shrink-0 items-center gap-0.5 pr-2 pl-5">
-        <span className="flex-1 font-display text-lg font-semibold tracking-tight text-white">analyseFR</span>
+      <div className="space-y-2 p-3">
         <button
           type="button"
-          onClick={() => setSearch((v) => (v === null ? '' : null))}
-          aria-label="Rechercher une conversation"
-          aria-expanded={search !== null}
-          title="Rechercher"
-          className="btn-icon"
-        >
-          <Icon name="search" className="size-[1.15rem]" />
-        </button>
-        <button type="button" onClick={() => onClose('button')} aria-label="Masquer le panneau" title="Masquer le panneau" className="btn-icon">
-          <Icon name="panel" className="size-[1.15rem]" />
-        </button>
-      </div>
-
-      <div className="space-y-0.5 px-2 pt-1">
-        <NavRow
-          icon="compose"
-          active={page === 'chat' && !chat.messages.length}
           disabled={chat.busy}
           onClick={() => {
             chat.startNew();
-            go('chat');
+            onChoose?.();
           }}
+          className="btn btn-ghost w-full"
         >
-          Nouveau chat
-        </NavRow>
-        {page === 'workspace' && chat.messages.length > 0 && (
-          <NavRow icon="chat" onClick={() => go('chat')}>
-            Conversation en cours
-          </NavRow>
+          <Icon name="plus" /> Nouvelle conversation
+        </button>
+        {chat.list.length > 5 && (
+          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Rechercher" aria-label="Rechercher dans vos conversations" className="field !py-1.5 !text-sm" />
         )}
-        <NavRow icon="table" active={page === 'workspace'} onClick={() => go('workspace')}>
-          Espace de travail
-        </NavRow>
       </div>
-      {search !== null && (
-        <div className="px-3 pt-3">
-          <input
-            autoFocus
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Escape' && setSearch(null)}
-            placeholder="Rechercher dans vos chats"
-            aria-label="Rechercher dans vos conversations"
-            className="field !rounded-full !py-1.5 !text-sm"
-          />
-        </div>
-      )}
-      <h2 className="px-5 pt-6 pb-1.5 text-sm font-medium text-muted">Récents</h2>
 
       <nav aria-label="Conversations enregistrées" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {chat.historyError ? (
-          <div className="m-2 rounded-lg border border-white/10 bg-white/[0.03] p-3 text-xs leading-5 text-muted">
+          <div className="m-2 rounded-lg border border-line bg-white/[0.03] p-3 text-xs leading-5 text-muted">
             {chat.historyError}
             {chat.historyMissing && <p className="mt-2 text-white/80">Exécutez le script SQL fourni dans Supabase pour activer l'historique.</p>}
             <button type="button" onClick={chat.refresh} className="mt-2 block text-white underline decoration-white/30 underline-offset-4">
@@ -129,11 +64,11 @@ export function Sidebar({
         ) : (
               <ul>
                   {list.map((c) => {
-                    const active = page === 'chat' && c.id === chat.convId;
+                    const active = c.id === chat.convId;
                     return (
                       <li
                         key={c.id}
-                        className={`group relative rounded-xl ${active ? 'bg-raised' : 'hover:bg-white/[0.08]'}`}
+                        className={`group relative rounded-lg ${active ? 'bg-raised' : 'hover:bg-white/[0.05]'}`}
                       >
                         {editing === c.id ? (
                           <form
@@ -178,7 +113,7 @@ export function Sidebar({
                               disabled={chat.busy}
                               onClick={() => {
                                 chat.open(c.id);
-                                go('chat');
+                                onChoose?.();
                               }}
                               title={c.title}
                               aria-current={active ? 'true' : undefined}
@@ -214,19 +149,6 @@ export function Sidebar({
               </ul>
         )}
       </nav>
-      <div className="p-2">
-        <AccountMenu
-          {...account}
-          onOpenSettings={() => {
-            onClose('choice');
-            account.onOpenSettings();
-          }}
-          onOpenPricing={() => {
-            onClose('choice');
-            account.onOpenPricing();
-          }}
-        />
-      </div>
     </div>
   );
 }

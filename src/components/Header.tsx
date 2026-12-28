@@ -1,22 +1,21 @@
 import { Icon } from './Icon';
-import { Quark } from './Quark';
+import { Logo } from './Logo';
 
 /** Barre du haut de l'espace de travail, pour un visiteur sans compte. */
 export function Header({ onHome, onSignIn }: { onHome?: () => void; onSignIn?: () => void }) {
   return (
-    <header className="sticky top-0 z-20 border-b border-white/8 bg-ink/90 backdrop-blur">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
-        <Quark active={false} size={26} />
-        <h1 className="font-display text-base whitespace-nowrap max-sm:text-[15px] font-medium text-white">Espace de travail</h1>
+    <header className="sticky top-0 z-20 border-b border-line bg-ink">
+      <div className="mx-auto flex h-16 max-w-[90rem] items-center gap-2 px-4 sm:px-6">
+        <Logo />
         <div className="ml-auto flex items-center gap-2">
-          {onSignIn && (
-            <button type="button" onClick={onSignIn} className="btn btn-quiet btn-sm whitespace-nowrap max-sm:px-2">
-              Se connecter
+          {onHome && (
+            <button type="button" onClick={onHome} aria-label="Accueil" className="btn btn-quiet btn-sm">
+              <Icon name="arrowLeft" /> <span className="max-sm:hidden">Accueil</span>
             </button>
           )}
-          {onHome && (
-            <button type="button" onClick={onHome} className="btn btn-ghost btn-sm">
-              <Icon name="arrowLeft" /> <span className="max-[400px]:sr-only">Accueil</span>
+          {onSignIn && (
+            <button type="button" onClick={onSignIn} className="btn btn-ghost btn-sm">
+              Se connecter
             </button>
           )}
         </div>
