@@ -1,8 +1,8 @@
 import { Icon } from './Icon';
 import { Quark } from './Quark';
 
-/** Barre du haut de l'espace de travail. */
-export function Header({ onHome, homeLabel, onSignIn }: { onHome?: () => void; homeLabel: string; onSignIn?: () => void }) {
+/** Barre du haut de l'espace de travail, pour un visiteur sans compte. */
+export function Header({ onHome, onSignIn }: { onHome?: () => void; onSignIn?: () => void }) {
   return (
     <header className="sticky top-0 z-20 border-b border-white/8 bg-ink/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-3 sm:px-6">
@@ -16,7 +16,7 @@ export function Header({ onHome, homeLabel, onSignIn }: { onHome?: () => void; h
           )}
           {onHome && (
             <button type="button" onClick={onHome} className="btn btn-ghost btn-sm">
-              <Icon name="arrowLeft" /> <span className="max-[400px]:sr-only">{homeLabel}</span>
+              <Icon name="arrowLeft" /> <span className="max-[400px]:sr-only">Accueil</span>
             </button>
           )}
         </div>

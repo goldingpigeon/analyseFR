@@ -2,7 +2,7 @@
 // Avec { action: 'sync' } : relit l'abonnement chez Stripe (au retour du paiement, sans attendre le webhook).
 import type { SupabaseClient } from 'npm:@supabase/supabase-js@2.119.2';
 import { admin, CORS, getUser, json, safeReturnUrl } from '../_shared/common.ts';
-import { planForPrice, priceFor, type Stripe, stripe } from '../_shared/stripe.ts';
+import { planForPrice, portalConfig, priceFor, type Stripe, stripe } from '../_shared/stripe.ts';
 import { isMissing, OPEN, syncCustomer, willCancel } from '../_shared/subscription.ts';
 
 const NOT_READY = { code: 'not_configured', error: 'Les paiements ne sont pas encore disponibles.' };
@@ -38,7 +38,7 @@ async function customerFor(s: Stripe, db: SupabaseClient, user: { id: string; em
 
 /** Espace client, ouvert si possible directement sur la confirmation du changement de formule. */
 async function portalUrl(s: Stripe, customer: string, sub: Stripe.Subscription, price: string, returnUrl: string): Promise<string> {
-  const base = { customer, return_url: returnUrl, locale: 'fr' as const };
+  const base = { customer, return_url: returnUrl, locale: 'fr' as const, ...portalConfig() };
   const item = sub.items.data[0];
   if (item && item.price.id !== price && !willCancel(sub) && ['active', 'trialing'].includes(sub.status)) {
     try {

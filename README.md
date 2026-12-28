@@ -142,16 +142,13 @@ Le site détecte seul si Google est activé ; rien à changer dans le code.
 1. Supabase → **SQL Editor** : exécutez `supabase/migrations/20261129000000_abonnements.sql`,
    puis la ligne indiquée tout en bas pour vous déclarer administrateur (avec votre adresse).
 2. Menu du compte → **Administration** : offrez Pro ou Max à une adresse e-mail.
-3. Paiements (Stripe). Faites tout en **mode test** d'abord, puis recommencez en mode réel :
-   - Stripe → Produits : créez « Pro » (5 €/mois) et « Max » (15 €/mois) ; notez les identifiants `price_…`.
-   - Stripe → Développeurs → Webhooks : point de terminaison
-     `https://<projet>.supabase.co/functions/v1/stripe-webhook`, événements `checkout.session.completed`,
-     `customer.subscription.created`, `customer.subscription.updated`, `customer.subscription.deleted`.
-   - Stripe → Paramètres → Portail client : activez-le avec la résiliation, les factures et le
-     **changement de formule** (ajoutez-y Pro et Max : c'est ce qui permet de passer de l'un à l'autre).
-   - Supabase → Edge Functions → Secrets : `STRIPE_SECRET_KEY` (`sk_…`), `STRIPE_WEBHOOK_SECRET` (`whsec_…`),
-     `STRIPE_PRICE_PRO`, `STRIPE_PRICE_MAX`. Les quatre viennent du même mode (test ou réel).
-   - Essai : en mode test, payez avec la carte `4242 4242 4242 4242`, une date future et n'importe quel code.
+3. Paiements (Stripe) :
+   - Stripe → Développeurs → Clés API : copiez la **clé secrète** du mode test (`sk_test_…`).
+   - GitHub → **Settings → Secrets and variables → Actions → Secrets** : ajoutez-la sous le nom `STRIPE_SECRET_KEY`.
+   - GitHub → **Actions → Configurer Stripe → Run workflow**. Il crée les produits Pro (5 €) et Max (15 €), les
+     notifications et l'espace client, puis enregistre les secrets dans Supabase.
+   - Essai sur le site : carte `4242 4242 4242 4242`, une date future et n'importe quel code.
+   - Passage en réel : activez votre compte Stripe, remplacez `STRIPE_SECRET_KEY` par la clé `sk_live_…`, relancez le workflow.
    Tant que ces secrets manquent, les boutons « Choisir Pro / Max » indiquent « bientôt disponible ».
 
 ## Où trouver les fichiers

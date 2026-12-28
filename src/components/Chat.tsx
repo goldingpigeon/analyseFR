@@ -384,10 +384,11 @@ export function ChatPanel({
       {/* Conversation */}
       {messages.length > 0 && (
         <div ref={listRef} className="flex flex-1 flex-col gap-7 pb-8" aria-live="polite">
-          {messages.map((m) => (
+          {messages.map((m, i) => (
             <Message
               key={m.id}
               m={m}
+              wantsFile={ASKS_FILE.test(messages[i - 1]?.text ?? '')}
               analyzeTabular={analyzeTabular}
               onOpenFiles={onOpenFiles}
               onRegenerate={!busy && m.id === lastBotId ? () => regenerate(m.id) : undefined}
@@ -415,7 +416,7 @@ export function ChatPanel({
           setOver(false);
           addFiles(e.dataTransfer.files);
         }}
-        className={`rounded-2xl border bg-panel p-3 transition-colors ${over ? 'border-accent bg-accent/10' : 'border-white/14 focus-within:border-white/35'}`}
+className={`rounded-[1.75rem] border bg-raised p-2 transition-colors ${over ? 'border-accent' : 'border-white/10 focus-within:border-white/20'}`}
       >
         <AnimatePresence initial={false}>
           {files.length > 0 && (
@@ -445,40 +446,30 @@ export function ChatPanel({
           )}
         </AnimatePresence>
 
-        <textarea
-          ref={textarea}
-          id="message"
-          rows={messages.length ? 1 : 2}
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            const enter = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
-            if (enter && (prefs.enterSends || e.ctrlKey || e.metaKey)) {
-              e.preventDefault();
-              send();
-            }
-          }}
-          placeholder={over ? 'Lâchez vos fichiers ici…' : messages.length ? 'Répondre…' : 'Posez une question, ou déposez n’importe quel fichier…'}
-          aria-label="Message pour l'assistant"
-          className="block w-full resize-none bg-transparent px-2 pt-1.5 text-base text-white !outline-none placeholder:text-muted"
-        />
-        <div className="mt-2 flex items-center justify-between gap-3">
-          <button
-            type="button"
-            onClick={() => fileInput.current?.click()}
-            className="btn btn-quiet btn-sm"
-          >
-            <Icon name="plus" /> Joindre des fichiers
+        <div className="flex items-end gap-1">
+          <button type="button" onClick={() => fileInput.current?.click()} aria-label="Joindre des fichiers" title="Joindre des fichiers" className="btn-icon !size-10 shrink-0 !rounded-full !text-fg">
+            <Icon name="plus" className="size-5" />
           </button>
+          <textarea
+            ref={textarea}
+            id="message"
+            rows={1}
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              const enter = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
+              if (enter && (prefs.enterSends || e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                send();
+              }
+            }}
+            placeholder={over ? 'Lâchez vos fichiers ici…' : 'Demander à l’assistant'}
+            aria-label="Message pour l'assistant"
+            className="scroll-thin block min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-base leading-6 text-white !outline-none placeholder:text-muted"
+          />
           {busy ? (
-            <button
-              type="button"
-              onClick={chat.stop}
-              aria-label="Arrêter la réponse"
-              title="Arrêter"
-              className="grid size-9 cursor-pointer place-items-center rounded-xl border border-white/30 text-white transition hover:bg-white/10"
-            >
-              <span className="size-3 rounded-[3px] bg-white" />
+            <button type="button" onClick={chat.stop} aria-label="Arrêter la réponse" title="Arrêter" className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-white transition hover:bg-white/85">
+              <span className="size-3 rounded-[3px] bg-black" />
             </button>
           ) : (
             <button
@@ -487,9 +478,9 @@ export function ChatPanel({
               disabled={!canSend}
               aria-label="Envoyer"
               title={prefs.enterSends ? 'Envoyer (Entrée)' : 'Envoyer (Ctrl + Entrée)'}
-              className="grid size-9 cursor-pointer place-items-center rounded-xl bg-accent text-ink transition hover:bg-accent-strong disabled:cursor-default disabled:bg-white/12 disabled:text-white/40"
+              className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white transition hover:bg-action-strong disabled:cursor-default disabled:opacity-45 disabled:hover:bg-action"
             >
-              <Icon name="arrowUp" />
+              <Icon name="arrowUp" className="size-5" />
             </button>
           )}
         </div>
@@ -506,20 +497,20 @@ export function ChatPanel({
       </div>
       <UsageLine />
       </div>
-      {!messages.length && (
-        <p className="mx-auto mt-2 max-w-xl text-center text-xs leading-5 text-pretty text-muted">
-          L'assistant peut se tromper. Les CSV et Excel de permis sont analysés sur votre appareil : seuls des totaux sont envoyés.
-          Les autres fichiers joints sont transmis au service d'IA.
-        </p>
-      )}
     </div>
   );
 }
 
 /* ------------------------------------------------------------ Messages */
 
+const ASKS_FILE = /\b(pdf|word|docx)\b/i;
+/** Un document (rapport, courrier…) commence par un titre « # » : consigne donnée à l'assistant. */
+const isDocument = (text: string) => /^\s*#\s+\S/.test(text);
+
 interface MessageProps {
   m: ChatMsg;
+  /** La question demandait explicitement un PDF ou un Word. */
+  wantsFile: boolean;
   analyzeTabular: AnalyzeTabular;
   onOpenFiles: (files: File[], query?: OfficialQuery) => void;
   onRegenerate?: () => void;
@@ -546,7 +537,7 @@ function UserMessage({ m }: { m: ChatMsg }) {
             ))}
           </div>
         )}
-        {m.text && <div data-chat-user className="max-w-[85%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
+        {m.text && <div data-chat-user className="max-w-[85%] rounded-3xl bg-[#262626] px-5 py-2.5 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
         {m.notes?.map((n) => (
           <p key={n} className="max-w-[85%] text-right text-xs text-muted">{n}</p>
         ))}
@@ -564,7 +555,7 @@ function UserMessage({ m }: { m: ChatMsg }) {
     );
 }
 
-function BotMessage({ m, analyzeTabular, onOpenFiles, onRegenerate }: MessageProps) {
+function BotMessage({ m, wantsFile, analyzeTabular, onOpenFiles, onRegenerate }: MessageProps) {
   const active = m.status === 'thinking' || m.status === 'streaming';
   const shown = useTypewriter(m.text, !!m.animate && m.status !== 'error', m.status === 'thinking' || m.status === 'streaming');
   const typing = shown.length < m.text.length;
@@ -572,13 +563,11 @@ function BotMessage({ m, analyzeTabular, onOpenFiles, onRegenerate }: MessagePro
   const action = parseAction(m.text);
   const visible = stripAction(shown);
   return (
-    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }} className="flex gap-3 sm:gap-4">
-      <div className="mt-0.5 shrink-0">
-        <Quark active={active || typing} />
-      </div>
-      <div className="min-w-0 flex-1">
+    <motion.div initial={{ opacity: 0, y: 10 }} animate={{ opacity: 1, y: 0 }} transition={{ duration: 0.3 }}>
         {m.status === 'thinking' && !m.text ? (
-          <p className="thinking-text pt-0.5 text-[15px]">{m.phase || 'Réflexion…'}</p>
+          <p className="flex items-center gap-3 text-[15px]">
+            <Quark active size={22} /> <span className="thinking-text">{m.phase || 'Réflexion…'}</span>
+          </p>
         ) : m.status === 'error' ? (
           <div role="alert" className="alert">
             {m.text}
@@ -599,14 +588,13 @@ function BotMessage({ m, analyzeTabular, onOpenFiles, onRegenerate }: MessagePro
             </ReactMarkdown>
             {m.status === 'stopped' && <p className="text-xs text-muted">Réponse arrêtée.</p>}
             {(m.status === 'done' || m.status === 'stopped') && !typing && (
-              <AnswerActions text={stripAction(m.text)} onRegenerate={onRegenerate} />
+              <AnswerActions text={stripAction(m.text)} offerDocument={wantsFile || isDocument(stripAction(m.text))} onRegenerate={onRegenerate} />
             )}
             {action && m.status === 'done' && !typing && (
               <OfficialFetchCard id={m.id} query={action.query} autoStart={!!m.animate} analyzeTabular={analyzeTabular} onOpenFiles={onOpenFiles} />
             )}
           </div>
         )}
-      </div>
     </motion.div>
   );
 }
@@ -641,11 +629,27 @@ const LINKS: Components = {
 };
 const LINKS_AND_EXCEL: Components = { ...LINKS, table: ExcelTable };
 
-/** Barre d'actions sous une réponse : copier, PDF, Word, régénérer. */
-function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: () => void }) {
+/**
+ * Barre d'actions sous une réponse. Les boutons PDF et Word n'apparaissent que si la réponse est un document
+ * (ou si on l'a demandé) ; pour les autres réponses, ils restent dans le menu « … ».
+ */
+function AnswerActions({ text, offerDocument, onRegenerate }: { text: string; offerDocument: boolean; onRegenerate?: () => void }) {
   const [copied, setCopied] = useState(false);
   const [making, setMaking] = useState<'pdf' | 'docx' | null>(null);
   const [failed, setFailed] = useState<string | null>(null);
+  const [menu, setMenu] = useState(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!menu) return;
+    const out = (e: MouseEvent) => !menuRef.current?.contains(e.target as Node) && setMenu(false);
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setMenu(false);
+    document.addEventListener('mousedown', out);
+    window.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', out);
+      window.removeEventListener('keydown', esc);
+    };
+  }, [menu]);
   const { need, can } = usePlan();
   const make = async (kind: 'pdf' | 'docx') => {
     if (!need('docs')) return;
@@ -661,38 +665,76 @@ function AnswerActions({ text, onRegenerate }: { text: string; onRegenerate?: ()
       setMaking(null);
     }
   };
-  const btn = 'btn btn-quiet btn-sm';
+  const FORMATS = [
+    ['pdf', 'PDF'],
+    ['docx', 'Word'],
+  ] as const;
   return (
-    <div className="-ml-2.5 mt-3 flex flex-wrap items-center gap-1" aria-label="Actions sur la réponse">
-      {text && <><button
-        type="button"
-        className={btn}
-        onClick={async () => {
-          try {
-            await navigator.clipboard.writeText(text);
-            setCopied(true);
-            setTimeout(() => setCopied(false), 1600);
-          } catch {
-            setFailed('Copie impossible dans ce navigateur.');
-          }
-        }}
-      >
-        <Icon name={copied ? 'check' : 'copy'} /> {copied ? 'Copié' : 'Copier'}
-      </button>
-      <button type="button" className={btn} disabled={!!making} onClick={() => make('pdf')}>
-        <Icon name="download" /> {making === 'pdf' ? 'Création du PDF…' : 'PDF'}
-        {!can('docs') && <PlanBadge plan="pro" />}
-      </button>
-      <button type="button" className={btn} disabled={!!making} onClick={() => make('docx')}>
-        <Icon name="download" /> {making === 'docx' ? 'Création du Word…' : 'Word'}
-        {!can('docs') && <PlanBadge plan="pro" />}
-      </button></>}
-      {onRegenerate && (
-        <button type="button" className={btn} onClick={onRegenerate}>
-          <Icon name="refresh" /> {text ? 'Régénérer' : 'Réessayer'}
-        </button>
+    <div className="mt-4" aria-label="Actions sur la réponse">
+      {text && offerDocument && (
+        <div className="mb-2 flex flex-wrap gap-2">
+          {FORMATS.map(([kind, name]) => (
+            <button key={kind} type="button" className="btn btn-ghost btn-sm" disabled={!!making} onClick={() => make(kind)}>
+              <Icon name="download" /> {making === kind ? 'Création…' : `Télécharger en ${name}`}
+              {!can('docs') && <PlanBadge plan="pro" />}
+            </button>
+          ))}
+        </div>
       )}
-      {failed && <span className="text-xs text-red-200">{failed}</span>}
+      <div className="-ml-2 flex items-center">
+        {text && (
+          <button
+            type="button"
+            className="btn-icon"
+            aria-label={copied ? 'Copié' : 'Copier'}
+            title={copied ? 'Copié' : 'Copier'}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(text);
+                setCopied(true);
+                setTimeout(() => setCopied(false), 1600);
+              } catch {
+                setFailed('Copie impossible dans ce navigateur.');
+              }
+            }}
+          >
+            <Icon name={copied ? 'check' : 'copy'} />
+          </button>
+        )}
+        {onRegenerate && (
+          <button type="button" className="btn-icon" onClick={onRegenerate} aria-label={text ? 'Régénérer' : 'Réessayer'} title={text ? 'Régénérer' : 'Réessayer'}>
+            <Icon name="refresh" />
+          </button>
+        )}
+        {text && !offerDocument && (
+          <div ref={menuRef} className="relative">
+            <button type="button" className="btn-icon" onClick={() => setMenu((o) => !o)} aria-haspopup="menu" aria-expanded={menu} aria-label="Plus d’actions" title="Plus d’actions">
+              <Icon name="dots" className="size-5 [stroke-width:2.4]" />
+            </button>
+            {menu && (
+              <div role="menu" className="absolute bottom-full left-0 z-20 mb-1 w-64 rounded-2xl border border-white/10 bg-[#262626] p-1.5 shadow-2xl">
+                {FORMATS.map(([kind, name]) => (
+                  <button
+                    key={kind}
+                    type="button"
+                    role="menuitem"
+                    onClick={() => {
+                      setMenu(false);
+                      make(kind);
+                    }}
+                    className="flex w-full cursor-pointer items-center gap-2.5 rounded-xl px-3 py-2 text-left text-sm text-white hover:bg-white/10"
+                  >
+                    <Icon name="download" /> <span className="flex-1">Télécharger en {name}</span>
+                    {!can('docs') && <PlanBadge plan="pro" />}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+        {making && !offerDocument && <span role="status" className="ml-2 text-xs text-muted">Création du document…</span>}
+        {failed && <span role="alert" className="ml-2 text-xs text-danger">{failed}</span>}
+      </div>
     </div>
   );
 }
@@ -707,14 +749,16 @@ function LimitButton() {
   );
 }
 
-/** « 3 / 10 messages aujourd'hui » sous la zone de saisie (formules Gratuit et Pro). */
+/** Prévient sous le champ quand il reste peu de messages aujourd'hui (formules Gratuit et Pro). */
 function UsageLine() {
   const { plan, status, openPricing } = usePlan();
   if (plan === 'max' || status.setupMissing) return null;
   const limit = PLANS[plan].messages;
+  const left = Math.max(0, limit - status.used_today);
+  if (left > 3) return null;
   return (
     <p className="mt-2.5 text-center text-xs text-muted">
-      {Math.min(status.used_today, limit)} / {limit} messages aujourd’hui
+      {left ? `Plus que ${left} message${left > 1 ? 's' : ''} aujourd’hui` : 'Limite de messages atteinte pour aujourd’hui'}
       {plan === 'free' && (
         <>
           {' · '}
