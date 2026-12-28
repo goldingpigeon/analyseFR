@@ -34,7 +34,7 @@ const SCENARIOS: Scenario[] = [
       ['Millau (12145)', '48', '26'],
     ],
     note: 'Rodez concentre à elle seule 40 % des logements autorisés du département.',
-    actions: ['Copier', 'Excel', 'PDF'],
+    actions: ['Copier', 'Excel'],
   },
   {
     question: 'Rédige un courrier pour proposer mes services de coordonnateur SPS au promoteur.',
@@ -140,7 +140,7 @@ function DemoWindow() {
         <div className="flex h-[35rem] flex-col gap-4 overflow-hidden p-5 sm:h-[30rem] sm:p-6">
           {/* question */}
           <div className="flex justify-end">
-            <div className="max-w-[88%] rounded-2xl rounded-br-md bg-raised px-4 py-2.5 text-[14px] leading-6 text-white">
+            <div className="max-w-[88%] rounded-3xl bg-[#262626] px-4 py-2.5 text-[14px] leading-6 text-white">
               {q}
               {phase === 'typing' && <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-white" />}
             </div>
@@ -202,7 +202,7 @@ function DemoWindow() {
                                       initial={{ opacity: 0, scale: 0.9 }}
                                       animate={{ opacity: 1, scale: 1 }}
                                       transition={{ delay: 0.15 + k * 0.12, type: 'spring', stiffness: 400, damping: 22 }}
-                                      className="rounded-lg bg-accent px-3 py-1.5 text-[11px] font-medium text-ink"
+                                      className="rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-black"
                                     >
                                       {b}
                                     </motion.span>
@@ -239,7 +239,7 @@ function DemoWindow() {
 const FEATURES: { icon: IconName; title: string; text: string }[] = [
   { icon: 'database', title: 'Données officielles, en direct', text: 'Les permis viennent de la base Sitadel du ministère, mise à jour chaque mois. Aucun fichier à télécharger.' },
   { icon: 'map', title: 'Toute la France', text: 'Une commune, plusieurs communes ou un département entier : demandez simplement en français.' },
-  { icon: 'file', title: 'Excel, PDF, Word', text: 'Listes prêtes pour Excel, rapports et courriers mis en page, à partir de chaque réponse.' },
+  { icon: 'file', title: 'Excel, PDF, Word', text: 'Listes prêtes pour Excel, rapports et courriers mis en page : demandez le document, téléchargez-le.' },
   { icon: 'lock', title: 'Vos fichiers restent chez vous', text: 'Les fichiers de permis sont analysés sur votre appareil : seuls des totaux sont envoyés à l’IA.' },
 ];
 
@@ -262,7 +262,7 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
       <header className="sticky top-0 z-30 border-b border-white/8 bg-ink/90 backdrop-blur">
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-8">
           <a href="#haut" className="flex items-center rounded-lg p-1" aria-label="Haut de la page">
-            <Quark active={false} size={28} />
+            <span className="font-display text-lg font-semibold tracking-tight text-white">analyseFR</span>
           </a>
           <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Sections">
             <a href="#fonctionnement" className="btn btn-quiet btn-sm">Fonctionnement</a>

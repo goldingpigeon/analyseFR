@@ -1,23 +1,44 @@
-import { useRef, useState } from 'react';
-import { AnimatePresence, motion } from 'framer-motion';
+import { useRef, useState, type ReactNode } from 'react';
 import type { ChatState } from './Chat';
-import { Icon } from './Icon';
+import { Icon, type IconName } from './Icon';
 import { AccountMenu, type AccountActions } from './AccountMenu';
 
-/** Regroupe les conversations par ancienneté, comme dans les applications de chat. */
-function groupOf(iso: string): string {
-  const d = new Date(iso);
-  const today = new Date();
-  today.setHours(0, 0, 0, 0);
-  const days = Math.floor((today.getTime() - new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()) / 86400000);
-  if (days <= 0) return "Aujourd'hui";
-  if (days === 1) return 'Hier';
-  if (days < 7) return '7 derniers jours';
-  if (days < 30) return '30 derniers jours';
-  return 'Plus ancien';
+export type Page = 'chat' | 'workspace';
+
+/** Compare sans tenir compte des accents ni des majuscules. */
+const fold = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+
+const ROW = 'flex w-full cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors disabled:cursor-default disabled:opacity-50';
+
+function NavRow({ icon, active, disabled, onClick, children }: { icon: IconName; active?: boolean; disabled?: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button type="button" disabled={disabled} onClick={onClick} aria-current={active ? 'page' : undefined} className={`${ROW} ${active ? 'bg-raised text-white' : 'text-fg hover:bg-white/[0.08]'}`}>
+      <Icon name={icon} className="size-[1.15rem]" /> <span className="truncate">{children}</span>
+    </button>
+  );
 }
 
-export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?: () => void; account?: AccountActions }) {
+export function Sidebar({
+  chat,
+  account,
+  page,
+  onNavigate,
+  onClose,
+}: {
+  chat: ChatState;
+  account: AccountActions;
+  page: Page;
+  onNavigate: (p: Page) => void;
+  /** Replie le panneau (ordinateur) ou ferme le tiroir (téléphone). */
+  onClose: (reason: 'button' | 'choice') => void;
+}) {
+  const [search, setSearch] = useState<string | null>(null); // null = champ masqué
+  const go = (p: Page) => {
+    onNavigate(p);
+    onClose('choice');
+  };
+  const wanted = fold(search ?? '');
+  const list = wanted ? chat.list.filter((c) => fold(c.title).includes(wanted)) : chat.list;
   const [confirm, setConfirm] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -34,34 +55,61 @@ export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?:
     if (save && draft.trim()) chat.rename(id, draft);
     setEditing(null);
   };
-  const groups: [string, typeof chat.list][] = [];
-  for (const c of chat.list) {
-    const g = groupOf(c.updated_at);
-    const last = groups[groups.length - 1];
-    if (last && last[0] === g) last[1].push(c);
-    else groups.push([g, [c]]);
-  }
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-2 p-3">
+      <div className="flex h-14 shrink-0 items-center gap-0.5 pr-2 pl-5">
+        <span className="flex-1 font-display text-lg font-semibold tracking-tight text-white">analyseFR</span>
         <button
           type="button"
+          onClick={() => setSearch((v) => (v === null ? '' : null))}
+          aria-label="Rechercher une conversation"
+          aria-expanded={search !== null}
+          title="Rechercher"
+          className="btn-icon"
+        >
+          <Icon name="search" className="size-[1.15rem]" />
+        </button>
+        <button type="button" onClick={() => onClose('button')} aria-label="Masquer le panneau" title="Masquer le panneau" className="btn-icon">
+          <Icon name="panel" className="size-[1.15rem]" />
+        </button>
+      </div>
+
+      <div className="space-y-0.5 px-2 pt-1">
+        <NavRow
+          icon="compose"
+          active={page === 'chat' && !chat.messages.length}
           disabled={chat.busy}
           onClick={() => {
             chat.startNew();
-            onClose?.();
+            go('chat');
           }}
-          className="btn btn-ghost flex-1 !justify-start"
         >
-          <Icon name="plus" /> Nouvelle conversation
-        </button>
-        {onClose && (
-          <button type="button" onClick={onClose} aria-label="Fermer l'historique" className="btn-icon">
-            <Icon name="close" />
-          </button>
+          Nouveau chat
+        </NavRow>
+        {page === 'workspace' && chat.messages.length > 0 && (
+          <NavRow icon="chat" onClick={() => go('chat')}>
+            Conversation en cours
+          </NavRow>
         )}
+        <NavRow icon="table" active={page === 'workspace'} onClick={() => go('workspace')}>
+          Espace de travail
+        </NavRow>
       </div>
+      {search !== null && (
+        <div className="px-3 pt-3">
+          <input
+            autoFocus
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            onKeyDown={(e) => e.key === 'Escape' && setSearch(null)}
+            placeholder="Rechercher dans vos chats"
+            aria-label="Rechercher dans vos conversations"
+            className="field !rounded-full !py-1.5 !text-sm"
+          />
+        </div>
+      )}
+      <h2 className="px-5 pt-6 pb-1.5 text-sm font-medium text-muted">Récents</h2>
 
       <nav aria-label="Conversations enregistrées" className="scroll-thin min-h-0 flex-1 overflow-y-auto px-2 pb-4">
         {chat.historyError ? (
@@ -75,23 +123,17 @@ export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?:
         ) : chat.listLoading && !chat.list.length ? (
           <p className="px-3 py-2 text-xs text-muted">Chargement…</p>
         ) : !chat.list.length ? (
-          <p className="px-3 py-2 text-xs leading-5 text-muted">Vos conversations apparaîtront ici. Elles sont enregistrées sur votre compte.</p>
+          <p className="px-3 py-2 text-xs leading-5 text-muted">Vos conversations apparaîtront ici.</p>
+        ) : !list.length ? (
+          <p className="px-3 py-2 text-xs text-muted">Aucune conversation trouvée.</p>
         ) : (
-          groups.map(([label, items]) => (
-            <div key={label} className="mb-3">
-              <p className="px-3 pt-3 pb-1.5 text-xs font-medium text-muted">{label}</p>
               <ul>
-                <AnimatePresence initial={false}>
-                  {items.map((c) => {
-                    const active = c.id === chat.convId;
+                  {list.map((c) => {
+                    const active = page === 'chat' && c.id === chat.convId;
                     return (
-                      <motion.li
+                      <li
                         key={c.id}
-                        layout
-                        initial={{ opacity: 0, x: -8 }}
-                        animate={{ opacity: 1, x: 0 }}
-                        exit={{ opacity: 0, height: 0, transition: { duration: 0.18 } }}
-                        className={`group relative rounded-lg ${active ? 'bg-white/[0.09]' : 'hover:bg-white/[0.05]'}`}
+                        className={`group relative rounded-xl ${active ? 'bg-raised' : 'hover:bg-white/[0.08]'}`}
                       >
                         {editing === c.id ? (
                           <form
@@ -136,12 +178,12 @@ export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?:
                               disabled={chat.busy}
                               onClick={() => {
                                 chat.open(c.id);
-                                onClose?.();
+                                go('chat');
                               }}
                               title={c.title}
                               aria-current={active ? 'true' : undefined}
                               onDoubleClick={() => startRename(c.id, c.title)}
-                              className={`block w-full truncate rounded-lg py-2 pr-16 pl-3 text-left text-sm transition-colors disabled:opacity-50 ${active ? 'text-white' : 'text-muted group-hover:text-white'}`}
+                              className={`block w-full cursor-pointer truncate rounded-xl py-2 pl-3 text-left text-sm text-fg disabled:opacity-50 group-hover:pr-16 ${active ? 'pr-16' : 'pr-3'}`}
                             >
                               {c.title}
                             </button>
@@ -150,7 +192,7 @@ export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?:
                               onClick={() => startRename(c.id, c.title)}
                               aria-label={`Renommer « ${c.title} »`}
                               title="Renommer"
-                              className="absolute top-1/2 right-9 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted opacity-100 transition hover:bg-white/10 hover:text-white sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                              className={`absolute top-1/2 right-9 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-white ${active ? '' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus:pointer-events-auto focus:opacity-100'}`}
                             >
                               <Icon name="edit" />
                             </button>
@@ -160,33 +202,31 @@ export function Sidebar({ chat, onClose, account }: { chat: ChatState; onClose?:
                               disabled={chat.busy}
                               aria-label={`Supprimer « ${c.title} »`}
                               title="Supprimer"
-                              className="absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted opacity-100 transition hover:bg-white/10 hover:text-red-300 sm:opacity-0 sm:group-hover:opacity-100 sm:focus:opacity-100"
+                              className={`absolute top-1/2 right-1.5 grid size-7 -translate-y-1/2 place-items-center rounded-lg text-muted transition hover:bg-white/10 hover:text-danger ${active ? '' : 'pointer-events-none opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 focus:pointer-events-auto focus:opacity-100'}`}
                             >
                               <Icon name="trash" />
                             </button>
                           </>
                         )}
-                      </motion.li>
+                      </li>
                     );
                   })}
-                </AnimatePresence>
               </ul>
-            </div>
-          ))
         )}
       </nav>
-      {account && (
-        <div className="border-t border-white/10 p-2">
-          <AccountMenu
-            variant="sidebar"
-            {...account}
-            onOpenSettings={() => {
-              onClose?.();
-              account.onOpenSettings();
-            }}
-          />
-        </div>
-      )}
+      <div className="p-2">
+        <AccountMenu
+          {...account}
+          onOpenSettings={() => {
+            onClose('choice');
+            account.onOpenSettings();
+          }}
+          onOpenPricing={() => {
+            onClose('choice');
+            account.onOpenPricing();
+          }}
+        />
+      </div>
     </div>
   );
 }

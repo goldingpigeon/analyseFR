@@ -3,8 +3,9 @@ import { AnimatePresence, motion, MotionConfig } from 'framer-motion';
 import { Header } from './components/Header';
 import { DropZone } from './components/DropZone';
 import { FileCard, type FileEntry } from './components/FileCard';
-import { defaultFilters, FiltersPanel, PRESETS, type FilterState } from './components/FiltersPanel';
+import { defaultFilters, FiltersPanel, type FilterState } from './components/FiltersPanel';
 import { AuthDialog, type AuthMode } from './components/AuthDialog';
+import { AppShell } from './components/AppShell';
 import { HomeGreeting } from './components/HomeGreeting';
 import { OfficialPanel } from './components/OfficialFetch';
 import { Landing } from './components/Landing';
@@ -425,60 +426,6 @@ export default function App() {
     </MotionConfig>
   );
 
-  if (!showWorkspace && session) {
-    return shell(
-      <>
-        <HomeGreeting
-          prenom={firstName(session)}
-          email={session.user.email ?? ''}
-          onOpenWorkspace={() => setShowWorkspace(true)}
-          onOpenFiles={openFiles}
-          chat={chat}
-          analyzeTabular={analyzeTabular}
-          workspaceContext={workspaceContext}
-          onSample={() => {
-            loadSample();
-            setShowWorkspace(true);
-          }}
-          onPreset={(id) => {
-            const p = PRESETS.find((x) => x.id === id);
-            if (p) {
-              const [from, to] = p.range();
-              setFilters((f) => ({ ...f, from, to, preset: id }));
-            }
-            setShowWorkspace(true);
-          }}
-          onSignOut={async () => {
-            await signOut();
-            setShowWorkspace(false);
-          }}
-          onOpenPricing={() => openPricing()}
-          onOpenAdmin={() => setAdminOpen(true)}
-          onOpenSettings={() => setSettingsOpen(true)}
-        />
-        <SettingsModal
-          open={settingsOpen}
-          session={session}
-          onClose={() => setSettingsOpen(false)}
-          onOpenPricing={() => {
-            setSettingsOpen(false);
-            openPricing();
-          }}
-          onSignedOut={() => {
-            setSettingsOpen(false);
-            setShowWorkspace(false);
-          }}
-          onConversationsCleared={() => {
-            chat.stop();
-            chat.startNew();
-            chat.refresh();
-          }}
-        />
-        {authDialog}
-      </>,
-    );
-  }
-
   // Vérification de la session en cours : petit écran d'attente (évite d'afficher la connexion par erreur)
   if (authEnabled && sessionLoading) {
     return (
@@ -502,7 +449,6 @@ export default function App() {
     );
   }
 
-  const canGoHome = authEnabled; // sans comptes, l'espace de travail est la seule page
   const hint = !files.length
     ? 'Ajoutez un fichier ou récupérez des permis officiels.'
     : inspecting
@@ -511,13 +457,7 @@ export default function App() {
         ? 'Choisissez d’abord les colonnes commune et date de vos fichiers.'
         : `${plural(ready.length, 'fichier prêt', 'fichiers prêts')}${needsColumns ? ' (ceux sans colonnes reconnues seront ignorés)' : ''}`;
 
-  return shell(
-    <>
-      <Header
-        onHome={canGoHome ? () => setShowWorkspace(false) : undefined}
-        homeLabel={session ? 'Assistant' : 'Accueil'}
-        onSignIn={authEnabled && !session ? () => startAuth('connexion') : undefined}
-      />
+  const workspace = (
       <main className="mx-auto flex w-full max-w-7xl flex-col gap-5 px-4 py-6 sm:px-6">
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_25rem]">
           {/* 1. Fichiers */}
@@ -615,6 +555,64 @@ export default function App() {
           </section>
         )}
       </main>
+  );
+
+  if (session) {
+    const closeSettings = () => setSettingsOpen(false);
+    return shell(
+      <>
+        <AppShell
+          chat={chat}
+          page={showWorkspace ? 'workspace' : 'chat'}
+          onNavigate={(p) => {
+            setShowWorkspace(p === 'workspace');
+            window.scrollTo(0, 0);
+          }}
+          account={{
+            prenom: firstName(session),
+            email: session.user.email ?? '',
+            onOpenSettings: () => setSettingsOpen(true),
+            onOpenPricing: () => openPricing(),
+            onOpenAdmin: () => setAdminOpen(true),
+            onSignOut: async () => {
+              await signOut();
+              setShowWorkspace(false);
+            },
+          }}
+        >
+          {showWorkspace ? (
+            workspace
+          ) : (
+            <HomeGreeting prenom={firstName(session)} chat={chat} analyzeTabular={analyzeTabular} workspaceContext={workspaceContext} onOpenFiles={openFiles} />
+          )}
+        </AppShell>
+        <SettingsModal
+          open={settingsOpen}
+          session={session}
+          onClose={closeSettings}
+          onOpenPricing={() => {
+            closeSettings();
+            openPricing();
+          }}
+          onSignedOut={() => {
+            closeSettings();
+            setShowWorkspace(false);
+          }}
+          onConversationsCleared={() => {
+            chat.stop();
+            chat.startNew();
+            chat.refresh();
+          }}
+        />
+        {authDialog}
+      </>,
+    );
+  }
+
+  return shell(
+    <>
+      <Header onHome={authEnabled ? () => setShowWorkspace(false) : undefined} onSignIn={authEnabled ? () => startAuth('connexion') : undefined} />
+      {workspace}
       <footer className="py-6 text-center text-xs text-muted">tamim k. · 2026</footer>
       {authDialog}
     </>,

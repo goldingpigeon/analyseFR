@@ -21,3 +21,9 @@ export function planForPrice(priceId: string | undefined | null): 'pro' | 'max' 
 }
 
 export { Stripe };
+
+/** Réglages de l'espace client créés par le workflow « Configurer Stripe » (sinon, ceux par défaut du compte). */
+export const portalConfig = () => {
+  const id = clean(Deno.env.get('STRIPE_PORTAL_CONFIG'));
+  return id ? { configuration: id } : {};
+};

@@ -1,18 +1,19 @@
 @import 'tailwindcss';
 
 /*
- * Gris neutres et une seule couleur d'accent : le jaune des panneaux de chantier.
- * Il est réservé à l'action principale, à la sélection et à l'avancement.
+ * Noir et gris neutres. L'action principale est blanche ; le bleu est réservé à l'envoi,
+ * à la sélection, à l'avancement et au passage à une offre supérieure.
  */
 @theme {
-  --color-ink: #101113;
-  --color-panel: #17181b;
-  --color-raised: #1f2125;
-  --color-accent: #f4c430;
-  --color-accent-strong: #ffd75e;
+  --color-ink: #000000;
+  --color-panel: #0d0d0d;
+  --color-raised: #1c1c1c;
+  --color-accent: #66b0ff;
+  --color-action: #2b68d0;
+  --color-action-strong: #3a78e0;
   --color-danger: #ff9b8f;
   --color-fg: #eceded;
-  --color-muted: #a4a7ad;
+  --color-muted: #a6a6a6;
 
   --font-display: 'TS Quamus', 'Inter Variable', 'Inter', Arial, sans-serif;
   --font-sans: 'TS Quamus', 'Inter Variable', 'Inter', Arial, sans-serif;
@@ -57,7 +58,7 @@ body {
     min-height: 2.5rem;
     padding: 0.5rem 1rem;
     border: 1px solid transparent;
-    border-radius: 0.625rem;
+    border-radius: 9999px;
     font-size: 0.875rem;
     font-weight: 500;
     line-height: 1.25;
@@ -69,12 +70,11 @@ body {
     opacity: 0.45;
   }
   .btn-primary {
-    background: var(--color-accent);
-    color: var(--color-ink);
-    font-weight: 600;
+    background: #fff;
+    color: #0d0d0d;
   }
   .btn-primary:hover:not(:disabled) {
-    background: var(--color-accent-strong);
+    background: #dedede;
   }
   .btn-ghost {
     border-color: rgb(255 255 255 / 0.16);
@@ -100,8 +100,7 @@ body {
   }
   .btn-sm {
     min-height: 2rem;
-    padding: 0.3rem 0.65rem;
-    border-radius: 0.5rem;
+    padding: 0.3rem 0.8rem;
     font-size: 0.8125rem;
   }
   .btn-icon {
@@ -127,7 +126,7 @@ body {
     min-height: 2rem;
     padding: 0.3rem 0.75rem;
     border: 1px solid rgb(255 255 255 / 0.14);
-    border-radius: 0.5rem;
+    border-radius: 9999px;
     font-size: 0.8125rem;
     color: var(--color-muted);
     cursor: pointer;
@@ -139,7 +138,7 @@ body {
   }
   .chip[aria-pressed='true'] {
     border-color: var(--color-accent);
-    background: rgb(244 196 48 / 0.12);
+    background: rgb(102 176 255 / 0.12);
     color: var(--color-accent);
   }
 
@@ -202,10 +201,10 @@ body {
   }
   .field:focus {
     border-color: var(--color-accent);
-    box-shadow: 0 0 0 3px rgb(244 196 48 / 0.18);
+    box-shadow: 0 0 0 3px rgb(102 176 255 / 0.2);
   }
   .field::placeholder {
-    color: #7d8087;
+    color: #858585;
   }
   select.field option {
     background: var(--color-panel);
