@@ -55,6 +55,36 @@ body {
     color: #fff;
     text-wrap: balance;
   }
+  /* Pages légales */
+  .legal {
+    line-height: 1.75;
+    overflow-wrap: anywhere;
+  }
+  .legal section {
+    margin-top: 2.25rem;
+  }
+  .legal h2 {
+    font-family: var(--font-display);
+    font-size: 1.25rem;
+    font-weight: 500;
+    color: #fff;
+  }
+  .legal p,
+  .legal ul {
+    margin-top: 0.6rem;
+  }
+  .legal ul {
+    padding-left: 1.2rem;
+    list-style: disc;
+  }
+  .legal li + li {
+    margin-top: 0.4rem;
+  }
+  .legal a:not(.btn) {
+    color: var(--color-accent);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
   .card {
     background: var(--color-panel);
     border: 1px solid var(--color-line);

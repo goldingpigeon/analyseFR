@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
     // Résiliation déjà programmée et rien d'impayé : Stripe ne facturera plus, on peut supprimer.
     const ending = !!sub && willCancel(sub) && ['active', 'trialing'].includes(sub.status);
     if (status && OPEN.includes(status) && !ending) {
-      return json(409, { error: 'Résiliez d’abord votre abonnement (Paramètres → Abonnement → Gérer), puis supprimez le compte.' });
+      return json(409, { error: 'Résiliez d’abord votre abonnement (Paramètres → Abonnement → Résilier votre contrat), puis supprimez le compte.' });
     }
     const { error } = await db.auth.admin.deleteUser(user.id);
     if (error) throw new Error(error.message);

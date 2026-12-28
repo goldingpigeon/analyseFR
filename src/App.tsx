@@ -7,6 +7,7 @@ import { defaultFilters, FiltersPanel, type FilterState } from './components/Fil
 import { AuthDialog, type AuthMode } from './components/AuthDialog';
 import { AppShell, type Page } from './components/AppShell';
 import { ChatPage } from './components/ChatPage';
+import { LegalLinks } from './components/LegalPages';
 import { Home } from './components/Home';
 import { OfficialPanel } from './components/OfficialFetch';
 import { Landing } from './components/Landing';
@@ -64,6 +65,13 @@ const stripeReturn = (() => {
   return r;
 })();
 
+/* Lien « Résilier votre contrat » (?compte=abonnement) : ouvre l'abonnement, après connexion si besoin. */
+const accountLink = (() => {
+  const yes = new URLSearchParams(window.location.search).get('compte') === 'abonnement';
+  if (yes) window.history.replaceState(null, '', window.location.pathname);
+  return yes;
+})();
+
 export default function App() {
   const workerRef = useRef<Worker | null>(null);
   const [files, setFiles] = useState<FileEntry[]>([]);
@@ -87,7 +95,7 @@ export default function App() {
   // Abonnements : fenêtre des formules, administration, retour du paiement Stripe
   const [pricing, setPricing] = useState<{ open: boolean; reason?: string }>({ open: false });
   const [adminOpen, setAdminOpen] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [settingsOpen, setSettingsOpen] = useState(accountLink);
   const [toast, setToast] = useState<string | null>(
     stripeReturn === 'succes'
       ? 'Merci ! Activation de votre abonnement…'
@@ -117,6 +125,10 @@ export default function App() {
     const p = takePlan();
     if (p) setPricing({ open: true, reason: `Votre compte est prêt. Il ne reste plus qu’à confirmer la formule ${PLANS[p].name} ci-dessous.` });
   }, [userId]);
+  useEffect(() => {
+    if (accountLink && authEnabled && !sessionLoading && !session) setAuthOpen(true);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sessionLoading]);
   const openPricing = (reason?: string) => setPricing({ open: true, reason });
   // Demandes du chat envoyées au même module de lecture que l'espace de travail
   const pendingInspect = useRef(new Map<string, { resolve: (r: InspectResult) => void; reject: (e: Error) => void }>());
@@ -605,6 +617,7 @@ export default function App() {
         <SettingsModal
           open={settingsOpen}
           session={session}
+          initialTab={accountLink ? 'abonnement' : 'general'}
           onClose={closeSettings}
           onOpenPricing={() => {
             closeSettings();
@@ -629,7 +642,10 @@ export default function App() {
     <>
       <Header onHome={authEnabled ? () => setShowWorkspace(false) : undefined} onSignIn={authEnabled ? () => startAuth('connexion') : undefined} />
       {workspace}
-      <footer className="py-6 text-center text-xs text-muted">tamim k. · 2026</footer>
+      <footer className="flex flex-col items-center gap-3 px-4 py-6 text-xs text-muted">
+        <LegalLinks className="justify-center" />
+        <span>tamim k. · 2026</span>
+      </footer>
       {authDialog}
     </>,
   );

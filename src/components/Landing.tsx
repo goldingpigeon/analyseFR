@@ -3,6 +3,7 @@ import { motion, useReducedMotion } from 'framer-motion';
 import { Icon } from './Icon';
 import { Quark } from './Quark';
 import { Logo } from './Logo';
+import { LegalLinks } from './LegalPages';
 import { CARTE, CarteFrance, DepRanking } from './CarteFrance';
 import { fmtInt } from '../lib/fr';
 import { PricingCards } from './Pricing';
@@ -380,6 +381,7 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
 
       <footer className="border-t border-line">
         <div className="mx-auto flex max-w-[84rem] flex-wrap justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted sm:px-8">
+          <LegalLinks className="w-full" />
           <span>tamim k. · 2026</span>
           <span>Données : base Sitadel, ministère de la Transition écologique.</span>
         </div>

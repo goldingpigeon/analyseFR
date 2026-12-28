@@ -160,6 +160,15 @@ Sur data.gouv.fr, cherchez « Liste des permis de construire et autres autorisat
 d'urbanisme » (données publiées via DiDo, ministère de la Transition écologique).
 Téléchargez les fichiers CSV qui vous intéressent puis déposez-les dans l'application.
 
+## Pages légales
+
+Mentions légales, CGV, confidentialité et résiliation : `?page=mentions`, `?page=cgv`, `?page=confidentialite`, `?page=resilier`.
+L'identité du vendeur se remplit dans `src/lib/editeur.ts` (ce qui manque s'affiche « à compléter »). À chaque changement des
+CGV, modifiez `VERSION_CGV` : la version acceptée est enregistrée avec l'abonnement.
+
+La rétractation (14 jours) rembourse tout et arrête l'abonnement automatiquement (`supabase/functions/stripe-retractation`).
+Activez dans Stripe l'envoi des e-mails de paiement et de remboursement aux clients.
+
 ## Carte de France
 
 La carte en relief lit `src/lib/carte.json` : nombre de permis créant des logements par département depuis

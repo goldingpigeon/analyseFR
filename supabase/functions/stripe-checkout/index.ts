@@ -93,13 +93,15 @@ Deno.serve(async (req) => {
     const open = await s.checkout.sessions.list({ customer, status: 'open', limit: 10 });
     await Promise.all(open.data.map((o) => s.checkout.sessions.expire(o.id).catch(() => null)));
 
+    // version des conditions de vente acceptées, gardée avec l'abonnement
+    const cgv: Record<string, string> = /^\d{4}-\d{2}-\d{2}$/.test(String(body?.cgv)) ? { cgv: String(body.cgv) } : {};
     const session = await s.checkout.sessions.create({
       mode: 'subscription',
       line_items: [{ price, quantity: 1 }],
       customer,
       client_reference_id: user.id,
       metadata: { user_id: user.id, plan },
-      subscription_data: { metadata: { user_id: user.id, plan } },
+      subscription_data: { metadata: { user_id: user.id, plan, ...cgv } },
       allow_promotion_codes: true,
       locale: 'fr',
       success_url: `${returnUrl}?abonnement=succes`,

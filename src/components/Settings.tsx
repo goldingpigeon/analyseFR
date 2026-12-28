@@ -6,9 +6,10 @@ import { setPrefs, usePrefs } from '../lib/prefs';
 import { deleteAllConversations, exportAllConversations } from '../lib/history';
 import { saveBlob } from '../lib/export';
 import { Icon } from './Icon';
+import { WithdrawalSection } from './Withdrawal';
 import { CloseButton, Modal } from './Modal';
 
-type Tab = 'general' | 'compte' | 'abonnement' | 'donnees';
+export type Tab = 'general' | 'compte' | 'abonnement' | 'donnees';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'general', label: 'Général' },
   { id: 'compte', label: 'Compte' },
@@ -20,6 +21,7 @@ const TABS: { id: Tab; label: string }[] = [
 export function SettingsModal({
   open,
   session,
+  initialTab = 'general',
   onClose,
   onOpenPricing,
   onSignedOut,
@@ -27,12 +29,13 @@ export function SettingsModal({
 }: {
   open: boolean;
   session: Session;
+  initialTab?: Tab;
   onClose: () => void;
   onOpenPricing: () => void;
   onSignedOut: () => void;
   onConversationsCleared: () => void;
 }) {
-  const [tab, setTab] = useState<Tab>('general');
+  const [tab, setTab] = useState<Tab>(initialTab);
   return (
     <Modal open={open} onClose={onClose} labelledBy="settings-title" className="flex min-h-[34rem] max-w-4xl flex-col overflow-hidden sm:flex-row">
       <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 sm:w-52 sm:flex-col sm:border-r sm:border-b-0 sm:p-4" aria-label="Sections">
@@ -57,7 +60,7 @@ export function SettingsModal({
         </div>
         {tab === 'general' && <General session={session} />}
         {tab === 'compte' && <Compte session={session} onSignedOut={onSignedOut} />}
-        {tab === 'abonnement' && <Abonnement onOpenPricing={onOpenPricing} />}
+        {tab === 'abonnement' && <Abonnement nom={firstName(session)} onOpenPricing={onOpenPricing} />}
         {tab === 'donnees' && <Donnees onCleared={onConversationsCleared} />}
       </div>
     </Modal>
@@ -259,7 +262,7 @@ function Compte({ session, onSignedOut }: { session: Session; onSignedOut: () =>
 
 /* ------------------------------------------------------------ Abonnement */
 
-function Abonnement({ onOpenPricing }: { onOpenPricing: () => void }) {
+function Abonnement({ nom, onOpenPricing }: { nom: string; onOpenPricing: () => void }) {
   const { status, plan, refresh } = usePlan();
   const [msg, setMsg] = useState<string | null>(null);
   useEffect(() => {
@@ -291,12 +294,13 @@ function Abonnement({ onOpenPricing }: { onOpenPricing: () => void }) {
               }}
               className="btn btn-ghost"
             >
-              Gérer (factures, résiliation)
+              Résilier votre contrat, factures
             </button>
           )}
         </div>
         {msg && <p className="mt-2 text-sm text-muted">{msg}</p>}
       </Section>
+      <WithdrawalSection nom={nom} />
       <Section title="Utilisation aujourd’hui" desc="Le compteur repart à zéro chaque jour à minuit (heure de Paris).">
         <p className="text-sm text-white">
           {used} message{used > 1 ? 's' : ''} {plan === 'max' ? '(illimité)' : `sur ${limit}`}

@@ -75,6 +75,7 @@ export function PricingModal({
   const { status, plan, refresh } = usePlan();
   const [busy, setBusy] = useState<Plan | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
+  const [accepted, setAccepted] = useState(false);
   const subscribed = hasOpenSubscription(status);
 
   useEffect(() => {
@@ -104,6 +105,10 @@ export function PricingModal({
   const choose = (p: Plan) => {
     if (!signedIn) return onNeedAccount(p);
     if (p === 'free') return subscribed ? go(p, openPortal()) : onClose();
+    if (!subscribed && !accepted) {
+      setMsg('Cochez la case ci-dessus pour accepter les conditions de vente, puis choisissez votre formule.');
+      return;
+    }
     return go(p, startCheckout(p));
   };
 
@@ -123,6 +128,26 @@ export function PricingModal({
       </div>
       {reason && <p className="note mb-5">{reason}</p>}
       <PricingCards current={signedIn ? plan : undefined} onChoose={choose} busy={busy} />
+      {signedIn && !subscribed && (
+        <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm leading-6 text-fg">
+          <input
+            type="checkbox"
+            checked={accepted}
+            onChange={(e) => {
+              setAccepted(e.target.checked);
+              setMsg(null);
+            }}
+            className="mt-1 size-4 shrink-0 accent-action"
+          />
+          <span>
+            J’accepte les{' '}
+            <a href="?page=cgv" target="_blank" rel="noopener" className="text-accent underline underline-offset-4">
+              conditions générales de vente
+            </a>{' '}
+            et je demande que le service commence tout de suite. Je garde mon droit de changer d’avis pendant 14 jours.
+          </span>
+        </label>
+      )}
       {msg && <p role="alert" className="alert mt-5">{msg}</p>}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 text-sm text-muted">
         <span className="flex items-center gap-2">

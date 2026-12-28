@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './auth';
+import { VERSION_CGV } from './editeur';
 
 export type Plan = 'free' | 'pro' | 'max';
 export type Feature = 'fetch' | 'depts' | 'docs';
@@ -96,7 +97,21 @@ async function callFunction(name: string, body: unknown): Promise<{ url?: string
 }
 
 const returnUrl = () => window.location.href.split(/[?#]/)[0];
-export const startCheckout = (plan: 'pro' | 'max') => callFunction('stripe-checkout', { plan, returnUrl: returnUrl() });
+export const startCheckout = (plan: 'pro' | 'max') => callFunction('stripe-checkout', { plan, cgv: VERSION_CGV, returnUrl: returnUrl() });
+export interface Withdrawal {
+  open?: boolean;
+  done?: boolean;
+  plan?: 'pro' | 'max';
+  email?: string;
+  reference?: string;
+  since?: string;
+  until?: string;
+  at?: string;
+  refunded?: number;
+  error?: string;
+}
+/** Rétractation dans les 14 jours : état, puis confirmation (remboursement et arrêt immédiat). */
+export const withdrawal = (action: 'etat' | 'confirmer') => callFunction('stripe-retractation', { action }) as Promise<Withdrawal>;
 /** Relit l'abonnement chez Stripe (au retour du paiement, sans attendre la notification automatique). */
 export const syncSubscription = () => callFunction('stripe-checkout', { action: 'sync' });
 export const openPortal = () => callFunction('stripe-portal', { returnUrl: returnUrl() });
