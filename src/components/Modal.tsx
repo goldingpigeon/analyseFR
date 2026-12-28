@@ -81,7 +81,7 @@ export function Modal({
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: 8 }}
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-              className={`w-full rounded-2xl border border-white/10 bg-panel shadow-[0_24px_80px_-20px_rgba(0,0,0,0.8)] outline-none ${className}`}
+              className={`w-full rounded-2xl border border-line bg-panel shadow-[0_24px_80px_-20px_rgba(0,0,0,0.8)] outline-none ${className}`}
             >
               {children}
             </motion.section>

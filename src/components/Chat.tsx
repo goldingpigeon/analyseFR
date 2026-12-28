@@ -62,6 +62,8 @@ export function useChatState(userId: string | null) {
   const conv = useRef<{ id: string | null }>({ id: null });
   /** Réponse en cours, pour pouvoir l'arrêter. */
   const abort = useRef<AbortController | null>(null);
+  /** Le brouillon doit partir dès l'ouverture de la page de l'assistant. */
+  const autoSend = useRef(false);
   const stop = useCallback(() => abort.current?.abort(), []);
   const saving = useRef<Promise<void>>(Promise.resolve());
 
@@ -162,7 +164,7 @@ export function useChatState(userId: string | null) {
   }, [userId, refresh]);
 
   return {
-    messages, messagesRef, setMessages, lastContext, convId, busy, setBusy, epoch, draft, setDraft, files, setFiles, abort, stop,
+    messages, messagesRef, setMessages, lastContext, convId, busy, setBusy, epoch, draft, setDraft, files, setFiles, abort, autoSend, stop,
     list, listLoading, historyError, historyMissing, refresh, startNew, open, remove, rename, persist,
   };
 }
@@ -189,12 +191,7 @@ export function ChatPanel({
 }) {
   const { messages, messagesRef, setMessages, lastContext, busy, setBusy, persist, draft, setDraft, files, setFiles, abort } = chat;
   const { refresh: refreshPlan } = usePlan();
-  const prefs = usePrefs();
-  const [over, setOver] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
-  const depth = useRef(0);
-  const fileInput = useRef<HTMLInputElement>(null);
-  const textarea = useRef<HTMLTextAreaElement>(null);
 
   const patch = useCallback(
     (id: string, p: Partial<ChatMsg> | ((m: ChatMsg) => Partial<ChatMsg>)) =>
@@ -202,7 +199,7 @@ export function ChatPanel({
     [setMessages],
   );
 
-  // Défilement automatique (comme dans Claude) : à chaque envoi on descend en bas, puis on suit
+  // Défilement automatique : à chaque envoi on descend en bas, puis on suit
   // la réponse pendant qu'elle s'écrit — sauf si l'utilisateur remonte lui-même pour relire.
   const follow = useRef(true);
   const toBottom = (smooth = false) =>
@@ -246,24 +243,6 @@ export function ChatPanel({
     ro.observe(el);
     return () => ro.disconnect();
   }, [messages.length > 0]);
-
-  // hauteur automatique du champ
-  useEffect(() => {
-    const t = textarea.current;
-    if (!t) return;
-    t.style.height = 'auto';
-    t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
-  }, [draft]);
-
-  const addFiles = (list: FileList | null) => {
-    if (!list?.length) return;
-    // Copie immédiate : la liste du navigateur est vidée juste après (input.value = '').
-    const picked = Array.from(list);
-    setFiles((fs) => {
-      const known = new Set(fs.map((f) => f.name + f.size));
-      return [...fs, ...picked.filter((f) => !known.has(f.name + f.size))];
-    });
-  };
 
   /** Historique au format Gemini (alternance utilisateur / modèle), terminé par le nouveau message. */
   const buildHistory = (previous: ChatMsg[], parts: Part[]): ApiMsg[] => {
@@ -372,11 +351,18 @@ export function ChatPanel({
       fail(botId, e);
     } finally {
       finish(ctrl);
-      textarea.current?.focus();
+      document.getElementById('message')?.focus();
     }
   };
 
-  const canSend = !busy && (draft.trim().length > 0 || files.length > 0);
+  // Question posée depuis l'accueil : envoyée dès l'arrivée sur cette page
+  useEffect(() => {
+    if (!chat.autoSend.current) return;
+    chat.autoSend.current = false;
+    send();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const lastBotId = [...messages].reverse().find((m) => m.role === 'assistant')?.id;
 
   return (
@@ -398,7 +384,43 @@ export function ChatPanel({
       )}
 
       {/* Zone de saisie */}
-      <div className={messages.length ? 'sticky bottom-0 z-10 bg-ink pb-3' : 'mt-8'}>
+      <div className={messages.length ? 'sticky bottom-0 z-10 bg-ink pb-4' : 'mt-7'}>
+      <Composer chat={chat} onSend={send} placeholder={messages.length ? 'Répondre…' : 'Posez votre question'} />
+      <UsageLine />
+      </div>
+    </div>
+  );
+}
+
+/** Champ de saisie : texte, pièces jointes (bouton ou glisser-déposer), envoi. */
+export function Composer({ chat, onSend, placeholder }: { chat: ChatState; onSend: () => void; placeholder: string }) {
+  const { busy, draft, setDraft, files, setFiles } = chat;
+  const prefs = usePrefs();
+  const [over, setOver] = useState(false);
+  const depth = useRef(0);
+  const fileInput = useRef<HTMLInputElement>(null);
+  const textarea = useRef<HTMLTextAreaElement>(null);
+  const canSend = !busy && (draft.trim().length > 0 || files.length > 0);
+
+  // hauteur automatique du champ
+  useEffect(() => {
+    const t = textarea.current;
+    if (!t) return;
+    t.style.height = 'auto';
+    t.style.height = `${Math.min(t.scrollHeight, 220)}px`;
+  }, [draft]);
+
+  const addFiles = (list: FileList | null) => {
+    if (!list?.length) return;
+    // Copie immédiate : la liste du navigateur est vidée juste après (input.value = '').
+    const picked = Array.from(list);
+    setFiles((fs) => {
+      const known = new Set(fs.map((f) => f.name + f.size));
+      return [...fs, ...picked.filter((f) => !known.has(f.name + f.size))];
+    });
+  };
+
+  return (
       <div
         onDragEnter={(e) => {
           e.preventDefault();
@@ -416,7 +438,7 @@ export function ChatPanel({
           setOver(false);
           addFiles(e.dataTransfer.files);
         }}
-className={`rounded-[1.75rem] border bg-raised p-2 transition-colors ${over ? 'border-accent' : 'border-white/10 focus-within:border-white/20'}`}
+className={`rounded-2xl border bg-panel p-2.5 transition-colors ${over ? 'border-accent bg-accent/10' : 'border-line focus-within:border-accent/60'}`}
       >
         <AnimatePresence initial={false}>
           {files.length > 0 && (
@@ -427,7 +449,7 @@ className={`rounded-[1.75rem] border bg-raised p-2 transition-colors ${over ? 'b
                   layout
                   initial={{ opacity: 0, scale: 0.9 }}
                   animate={{ opacity: 1, scale: 1 }}
-                  className="flex max-w-full items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] py-1.5 pr-1.5 pl-3 text-xs text-white"
+                  className="flex max-w-full items-center gap-2 rounded-xl border border-line bg-white/[0.04] py-1.5 pr-1.5 pl-3 text-xs text-white"
                 >
                   <FileIcon name={f.name} />
                   <span className="max-w-[12rem] truncate">{f.name}</span>
@@ -446,41 +468,34 @@ className={`rounded-[1.75rem] border bg-raised p-2 transition-colors ${over ? 'b
           )}
         </AnimatePresence>
 
-        <div className="flex items-end gap-1">
-          <button type="button" onClick={() => fileInput.current?.click()} aria-label="Joindre des fichiers" title="Joindre des fichiers" className="btn-icon !size-10 shrink-0 !rounded-full !text-fg">
-            <Icon name="plus" className="size-5" />
+        <textarea
+          ref={textarea}
+          id="message"
+          rows={1}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            const enter = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
+            if (enter && (prefs.enterSends || e.ctrlKey || e.metaKey)) {
+              e.preventDefault();
+              if (canSend) onSend();
+            }
+          }}
+          placeholder={over ? 'Lâchez vos fichiers ici…' : placeholder}
+          aria-label="Message pour l'assistant"
+          className="scroll-thin block w-full resize-none bg-transparent px-2 pt-1.5 pb-3 text-base leading-6 text-white !outline-none placeholder:text-muted"
+        />
+        <div className="flex items-center justify-between gap-3">
+          <button type="button" onClick={() => fileInput.current?.click()} className="btn btn-quiet btn-sm" title="Permis (CSV, Excel), PDF, image ou texte">
+            <Icon name="plus" /> Joindre un fichier
           </button>
-          <textarea
-            ref={textarea}
-            id="message"
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              const enter = e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing;
-              if (enter && (prefs.enterSends || e.ctrlKey || e.metaKey)) {
-                e.preventDefault();
-                send();
-              }
-            }}
-            placeholder={over ? 'Lâchez vos fichiers ici…' : 'Demander à l’assistant'}
-            aria-label="Message pour l'assistant"
-            className="scroll-thin block min-w-0 flex-1 resize-none bg-transparent px-1 py-2 text-base leading-6 text-white !outline-none placeholder:text-muted"
-          />
           {busy ? (
-            <button type="button" onClick={chat.stop} aria-label="Arrêter la réponse" title="Arrêter" className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-white transition hover:bg-white/85">
-              <span className="size-3 rounded-[3px] bg-black" />
+            <button type="button" onClick={chat.stop} aria-label="Arrêter la réponse" className="btn btn-ghost btn-sm !min-h-9">
+              <span className="size-2.5 rounded-[2px] bg-white" /> Arrêter
             </button>
           ) : (
-            <button
-              type="button"
-              onClick={send}
-              disabled={!canSend}
-              aria-label="Envoyer"
-              title={prefs.enterSends ? 'Envoyer (Entrée)' : 'Envoyer (Ctrl + Entrée)'}
-              className="grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-action text-white transition hover:bg-action-strong disabled:cursor-default disabled:opacity-45 disabled:hover:bg-action"
-            >
-              <Icon name="arrowUp" className="size-5" />
+            <button type="button" onClick={onSend} disabled={!canSend} aria-label="Envoyer" title={prefs.enterSends ? 'Envoyer (Entrée)' : 'Envoyer (Ctrl + Entrée)'} className="btn btn-primary btn-sm !min-h-9">
+              Envoyer <Icon name="arrowRight" />
             </button>
           )}
         </div>
@@ -495,9 +510,6 @@ className={`rounded-[1.75rem] border bg-raised p-2 transition-colors ${over ? 'b
           }}
         />
       </div>
-      <UsageLine />
-      </div>
-    </div>
   );
 }
 
@@ -529,7 +541,7 @@ function UserMessage({ m }: { m: ChatMsg }) {
         {m.files && m.files.length > 0 && (
           <div className="flex flex-wrap justify-end gap-2">
             {m.files.map((f) => (
-              <span key={f.name + f.size} className="flex items-center gap-2 rounded-xl border border-white/15 bg-white/[0.04] px-3 py-1.5 text-xs text-white">
+              <span key={f.name + f.size} className="flex items-center gap-2 rounded-xl border border-line bg-white/[0.04] px-3 py-1.5 text-xs text-white">
                 <FileIcon name={f.name} />
                 <span className="max-w-[14rem] truncate">{f.name}</span>
                 <span className="text-muted">{fmtBytes(f.size)}</span>
@@ -537,7 +549,7 @@ function UserMessage({ m }: { m: ChatMsg }) {
             ))}
           </div>
         )}
-        {m.text && <div data-chat-user className="max-w-[85%] rounded-3xl bg-[#262626] px-5 py-2.5 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
+        {m.text && <div data-chat-user className="max-w-[85%] rounded-2xl border border-accent/20 bg-raised px-4 py-2.5 text-[15px] leading-7 whitespace-pre-wrap text-white">{m.text}</div>}
         {m.notes?.map((n) => (
           <p key={n} className="max-w-[85%] text-right text-xs text-muted">{n}</p>
         ))}
@@ -712,7 +724,7 @@ function AnswerActions({ text, offerDocument, onRegenerate }: { text: string; of
               <Icon name="dots" className="size-5 [stroke-width:2.4]" />
             </button>
             {menu && (
-              <div role="menu" className="absolute bottom-full left-0 z-20 mb-1 w-64 rounded-2xl border border-white/10 bg-[#262626] p-1.5 shadow-2xl">
+              <div role="menu" className="absolute bottom-full left-0 z-20 mb-1 w-64 rounded-2xl border border-line bg-raised p-1.5 shadow-2xl">
                 {FORMATS.map(([kind, name]) => (
                   <button
                     key={kind}

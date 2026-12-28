@@ -157,6 +157,12 @@ Sur data.gouv.fr, cherchez « Liste des permis de construire et autres autorisat
 d'urbanisme » (données publiées via DiDo, ministère de la Transition écologique).
 Téléchargez les fichiers CSV qui vous intéressent puis déposez-les dans l'application.
 
+## Carte de France
+
+La carte en relief lit `src/lib/carte.json` : nombre de permis créant des logements par département depuis
+janvier 2026 (Sitadel, édition de novembre 2026). Contours : IGN Admin Express, via
+[france-geojson](https://github.com/gregoiredavid/france-geojson). Ces chiffres sont fixes : ils changent quand on met le fichier à jour.
+
 ## Technique
 
 Vite · React · TypeScript · Tailwind CSS · Framer Motion · PapaParse · SheetJS ·

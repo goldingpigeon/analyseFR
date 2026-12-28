@@ -50,7 +50,7 @@ export const FileCard = forwardRef<HTMLLIElement, Props>(function FileCard({ ent
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, transition: { duration: 0.15 } }}
       transition={{ duration: 0.25, delay: index * 0.04 }}
-      className="min-w-0 rounded-xl border border-white/8 bg-raised p-4"
+      className="min-w-0 rounded-xl border border-line bg-raised p-4"
     >
       <div className="flex items-start gap-3">
         <div className="min-w-0 flex-1">

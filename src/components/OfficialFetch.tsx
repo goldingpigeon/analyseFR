@@ -86,7 +86,7 @@ export function OfficialFetchCard({
     <motion.div
       initial={{ opacity: 0, y: 8 }}
       animate={{ opacity: 1, y: 0 }}
-      className="mt-4 rounded-xl border border-white/10 bg-panel p-4"
+      className="mt-4 rounded-xl border border-line bg-panel p-4"
     >
       <div className="flex items-start gap-3">
         <div className="mt-0.5">
@@ -194,7 +194,7 @@ export function OfficialPanel({
   };
 
   return (
-    <div className="rounded-xl border border-white/8 bg-raised p-4">
+    <div className="rounded-xl border border-line bg-raised p-4">
       <h3 className="font-medium text-white">Récupérer les permis officiels</h3>
       <p className="mt-1 text-sm text-muted">
         Directement depuis la base Sitadel du ministère, pour la commune ou le département de vos filtres, à partir de la date « Du ».

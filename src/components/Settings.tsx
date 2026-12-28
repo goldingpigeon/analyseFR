@@ -35,7 +35,7 @@ export function SettingsModal({
   const [tab, setTab] = useState<Tab>('general');
   return (
     <Modal open={open} onClose={onClose} labelledBy="settings-title" className="flex min-h-[34rem] max-w-4xl flex-col overflow-hidden sm:flex-row">
-      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-white/10 p-2 sm:w-52 sm:flex-col sm:border-r sm:border-b-0 sm:p-4" aria-label="Sections">
+      <nav className="flex shrink-0 gap-1 overflow-x-auto border-b border-line p-2 sm:w-52 sm:flex-col sm:border-r sm:border-b-0 sm:p-4" aria-label="Sections">
         <h2 id="settings-title" className="sr-only px-3 pt-1 pb-4 font-display text-lg font-medium text-white sm:not-sr-only sm:!px-3 sm:!pb-3">
           Paramètres
         </h2>
@@ -68,7 +68,7 @@ export function SettingsModal({
 
 function Section({ title, desc, children }: { title: string; desc?: string; children: ReactNode }) {
   return (
-    <div className="border-b border-white/10 py-6 pr-0 first:pt-0 last:border-b-0">
+    <div className="border-b border-line py-6 pr-0 first:pt-0 last:border-b-0">
       <h3 className="text-base font-medium text-white">{title}</h3>
       {desc && <p className="mt-1 text-sm text-muted">{desc}</p>}
       <div className="mt-4">{children}</div>
@@ -141,7 +141,7 @@ function General({ session }: { session: Session }) {
         />
         <p className="mt-1 text-right text-[11px] text-muted">{instructions.length} / 2000</p>
       </Section>
-      <div className="flex items-center gap-3 border-b border-white/10 py-6">
+      <div className="flex items-center gap-3 border-b border-line py-6">
         <button type="button" onClick={save} disabled={busy} className="btn btn-primary">
           {busy ? 'Enregistrement…' : 'Enregistrer'}
         </button>

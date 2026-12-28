@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
-import { Icon, type IconName } from './Icon';
+import { Icon } from './Icon';
 import { Quark } from './Quark';
+import { Logo } from './Logo';
+import { CARTE, CarteFrance, DepRanking } from './CarteFrance';
+import { fmtInt } from '../lib/fr';
 import { PricingCards } from './Pricing';
 import type { Plan } from '../lib/plan';
 
@@ -124,11 +127,11 @@ function DemoWindow() {
   return (
     <div className="relative">
       <div
-        className="relative overflow-hidden rounded-2xl border border-white/12 bg-panel"
+        className="relative overflow-hidden rounded-2xl border border-line bg-panel"
         aria-label="Démonstration : exemple de conversation avec l’assistant"
         role="img"
       >
-        <div className="flex items-center gap-2 border-b border-white/10 px-5 py-3.5">
+        <div className="flex items-center gap-2 border-b border-line px-5 py-3.5">
           <span className="text-sm text-muted">Exemple de conversation</span>
           <span className="ml-auto flex gap-1.5">
             {SCENARIOS.map((_, k) => (
@@ -140,7 +143,7 @@ function DemoWindow() {
         <div className="flex h-[35rem] flex-col gap-4 overflow-hidden p-5 sm:h-[30rem] sm:p-6">
           {/* question */}
           <div className="flex justify-end">
-            <div className="max-w-[88%] rounded-3xl bg-[#262626] px-4 py-2.5 text-[14px] leading-6 text-white">
+            <div className="max-w-[88%] rounded-2xl border border-accent/20 bg-raised px-4 py-2.5 text-[14px] leading-6 text-white">
               {q}
               {phase === 'typing' && <span className="ml-0.5 inline-block h-4 w-[2px] translate-y-0.5 animate-pulse bg-white" />}
             </div>
@@ -166,7 +169,7 @@ function DemoWindow() {
                               initial={{ opacity: 0, x: -6 }}
                               animate={{ opacity: 1, x: 0 }}
                               transition={{ delay: r * 0.12 }}
-                              className={r === 0 ? 'text-white' : 'border-t border-white/10 text-fg'}
+                              className={r === 0 ? 'text-white' : 'border-t border-line text-fg'}
                             >
                               {row.map((c, k) => (
                                 <td key={k} className={`py-1.5 pr-3 ${r === 0 ? 'font-semibold' : ''} ${k > 0 ? 'text-right tabular-nums' : ''}`}>
@@ -184,7 +187,7 @@ function DemoWindow() {
                       </motion.p>
                     )}
                     {s.card && (phase === 'card' || phase === 'done') && (
-                      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-2xl border border-white/15 bg-white/[0.03] p-3.5">
+                      <motion.div initial={{ opacity: 0, y: 8 }} animate={{ opacity: 1, y: 0 }} className="mt-3 rounded-2xl border border-line bg-white/[0.03] p-3.5">
                         <div className="flex items-start gap-2.5">
                           <Quark active={!cardDone} size={18} />
                           <div className="min-w-0">
@@ -202,7 +205,7 @@ function DemoWindow() {
                                       initial={{ opacity: 0, scale: 0.9 }}
                                       animate={{ opacity: 1, scale: 1 }}
                                       transition={{ delay: 0.15 + k * 0.12, type: 'spring', stiffness: 400, damping: 22 }}
-                                      className="rounded-full bg-white px-3 py-1.5 text-[11px] font-medium text-black"
+                                      className="rounded-md bg-action px-3 py-1.5 text-[11px] font-medium text-white"
                                     >
                                       {b}
                                     </motion.span>
@@ -236,11 +239,11 @@ function DemoWindow() {
 
 /* ================================================================ Page d'accueil */
 
-const FEATURES: { icon: IconName; title: string; text: string }[] = [
-  { icon: 'database', title: 'Données officielles, en direct', text: 'Les permis viennent de la base Sitadel du ministère, mise à jour chaque mois. Aucun fichier à télécharger.' },
-  { icon: 'map', title: 'Toute la France', text: 'Une commune, plusieurs communes ou un département entier : demandez simplement en français.' },
-  { icon: 'file', title: 'Excel, PDF, Word', text: 'Listes prêtes pour Excel, rapports et courriers mis en page : demandez le document, téléchargez-le.' },
-  { icon: 'lock', title: 'Vos fichiers restent chez vous', text: 'Les fichiers de permis sont analysés sur votre appareil : seuls des totaux sont envoyés à l’IA.' },
+const FEATURES = [
+  ['Données officielles', 'Les permis viennent de la base Sitadel du ministère, mise à jour chaque mois.'],
+  ['Toute la France', 'Une commune, plusieurs communes ou un département entier.'],
+  ['Excel, PDF, Word', 'Des listes prêtes à trier, des rapports et des courriers mis en page.'],
+  ['Vos fichiers restent chez vous', 'Ils sont lus par votre navigateur : seuls des totaux sont envoyés à l’IA.'],
 ];
 
 const STEPS = [
@@ -257,14 +260,16 @@ const FAQ = [
 ];
 
 export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => void; onSignUp: (plan?: Plan) => void; onWorkspace: () => void }) {
+  const [dep, setDep] = useState<string | null>(null);
+  const annee = CARTE.depuis.slice(0, 4);
   return (
     <div className="min-h-dvh text-fg">
-      <header className="sticky top-0 z-30 border-b border-white/8 bg-ink/90 backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-6xl items-center gap-3 px-4 sm:px-8">
-          <a href="#haut" className="flex items-center rounded-lg p-1" aria-label="Haut de la page">
-            <span className="font-display text-lg font-semibold tracking-tight text-white">analyseFR</span>
+      <header className="sticky top-0 z-30 border-b border-line bg-ink">
+        <div className="mx-auto flex h-16 max-w-[84rem] items-center gap-3 px-4 sm:px-8">
+          <a href="#haut" className="rounded-lg" aria-label="analyseFR, haut de la page">
+            <Logo />
           </a>
-          <nav className="ml-4 hidden items-center gap-1 md:flex" aria-label="Sections">
+          <nav className="ml-6 hidden items-center gap-1 md:flex" aria-label="Sections">
             <a href="#fonctionnement" className="btn btn-quiet btn-sm">Fonctionnement</a>
             <a href="#tarifs" className="btn btn-quiet btn-sm">Tarifs</a>
             <a href="#questions" className="btn btn-quiet btn-sm">Questions</a>
@@ -273,7 +278,7 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
             <button type="button" onClick={onSignIn} className="btn btn-quiet btn-sm">
               Se connecter
             </button>
-            <button type="button" onClick={() => onSignUp()} className="btn btn-primary btn-sm">
+            <button type="button" onClick={() => onSignUp()} className="btn btn-primary btn-sm max-sm:!hidden">
               Commencer
             </button>
           </div>
@@ -281,56 +286,73 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
       </header>
 
       <main id="haut">
-        <section className="mx-auto grid max-w-6xl items-center gap-12 px-4 pt-12 pb-16 sm:px-8 lg:grid-cols-[1fr_1.05fr] lg:pt-16 lg:pb-24">
+        <section className="mx-auto grid max-w-[84rem] items-center gap-x-6 gap-y-10 px-4 pt-10 pb-16 sm:px-8 lg:min-h-[calc(100dvh-65px)] lg:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)] lg:py-8">
           <div>
-            <h1 className="font-display text-[2.6rem] leading-[1.06] font-semibold tracking-[-0.035em] text-balance text-white sm:text-6xl">
-              Tous les permis de construire de France, en une question.
-            </h1>
-            <p className="mt-6 max-w-[34rem] text-lg leading-8 text-pretty text-muted">
-              Demandez en français. L’assistant récupère les permis officiels, les analyse et vous rend un Excel, un rapport ou un courrier prêt à envoyer.
+            <h1 className="title text-[2.7rem] sm:text-6xl">Chaque permis de construire de France, à portée de question.</h1>
+            <p className="mt-6 max-w-[32rem] text-lg leading-8 text-pretty text-muted">
+              Demandez en français. analyseFR interroge la base officielle, trie les résultats et vous rend un Excel, un rapport ou un courrier.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
-              <button type="button" onClick={() => onSignUp()} className="btn btn-primary min-h-12 px-5 text-base">
+              <button type="button" onClick={() => onSignUp()} className="btn btn-primary min-h-12 px-6 text-base">
                 Commencer gratuitement
               </button>
-              <button type="button" onClick={onWorkspace} className="btn btn-ghost min-h-12 px-5 text-base">
+              <button type="button" onClick={onWorkspace} className="btn btn-ghost min-h-12 px-6 text-base">
                 Essayer sans compte
               </button>
             </div>
             <p className="mt-4 text-sm text-muted">10 messages par jour offerts, sans carte bancaire.</p>
           </div>
-          <DemoWindow />
+          <figure>
+            <CarteFrance active={dep} onHover={setDep} className="w-full" />
+            <figcaption className="mt-3 text-center text-xs text-muted">
+              Permis créant des logements, janvier à octobre {annee}. Source : Sitadel, édition de {CARTE.edition}.
+            </figcaption>
+          </figure>
         </section>
 
-        <section className="border-y border-white/8 bg-panel" aria-label="Points forts">
-          <div className="mx-auto grid max-w-6xl gap-x-10 gap-y-8 px-4 py-14 sm:grid-cols-2 sm:px-8 lg:grid-cols-4">
-            {FEATURES.map((f) => (
-              <div key={f.title}>
-                <Icon name={f.icon} className="size-6 text-accent" />
-                <h2 className="mt-3 font-medium text-white">{f.title}</h2>
-                <p className="mt-1.5 text-sm leading-6 text-muted">{f.text}</p>
-              </div>
-            ))}
+        <section id="fonctionnement" className="scroll-mt-16 border-t border-line bg-panel">
+          <div className="mx-auto grid max-w-[84rem] items-center gap-12 px-4 py-20 sm:px-8 lg:grid-cols-2">
+            <div>
+              <h2 className="title text-3xl sm:text-4xl">De la question au fichier</h2>
+              <ol className="mt-8">
+                {STEPS.map(([t, d], k) => (
+                  <li key={t} className="flex gap-5 border-t border-line py-5">
+                    <span className="font-display text-2xl leading-7 font-medium text-accent tabular-nums">{k + 1}</span>
+                    <div>
+                      <h3 className="font-display text-xl leading-7 font-medium text-white">{t}</h3>
+                      <p className="mt-1 leading-7 text-muted">{d}</p>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            </div>
+            <DemoWindow />
           </div>
         </section>
 
-        <section id="fonctionnement" className="mx-auto max-w-6xl scroll-mt-16 px-4 py-20 sm:px-8">
-          <h2 className="font-display text-3xl font-semibold tracking-[-0.02em] text-white sm:text-4xl">De la question au fichier</h2>
-          <ol className="mt-10 grid gap-8 md:grid-cols-3">
-            {STEPS.map(([t, d], k) => (
-              <li key={t} className="border-t border-white/15 pt-5">
-                <h3 className="flex items-baseline gap-3 text-lg font-medium text-white">
-                  <span className="text-accent tabular-nums">{k + 1}</span> {t}
-                </h3>
-                <p className="mt-2 text-sm leading-6 text-muted">{d}</p>
-              </li>
-            ))}
-          </ol>
+        <section className="border-t border-line">
+          <div className="mx-auto grid max-w-[84rem] gap-x-16 gap-y-12 px-4 py-20 sm:px-8 lg:grid-cols-2">
+            <div>
+              <h2 className="title text-3xl sm:text-4xl">{fmtInt(CARTE.total)} permis en {annee}, département par département</h2>
+              <dl className="mt-8 grid gap-x-10 gap-y-7 sm:grid-cols-2">
+                {FEATURES.map(([t, d]) => (
+                  <div key={t}>
+                    <dt className="font-medium text-white">{t}</dt>
+                    <dd className="mt-1.5 text-sm leading-6 text-muted">{d}</dd>
+                  </div>
+                ))}
+              </dl>
+            </div>
+            <div className="card min-w-0 p-2">
+              <h3 className="px-3 pt-3 pb-2 font-display text-lg font-medium text-white">Départements les plus actifs</h3>
+              <DepRanking count={8} active={dep} onHover={setDep} />
+            </div>
+          </div>
         </section>
 
-        <section id="tarifs" className="scroll-mt-16 border-t border-white/8">
-          <div className="mx-auto max-w-6xl px-4 py-20 sm:px-8">
-            <h2 className="font-display text-3xl font-semibold tracking-[-0.02em] text-white sm:text-4xl">Tarifs</h2>
+        <section id="tarifs" className="scroll-mt-16 border-t border-line bg-panel">
+          <div className="mx-auto max-w-[84rem] px-4 py-20 sm:px-8">
+            <h2 className="title text-3xl sm:text-4xl">Tarifs</h2>
             <p className="mt-3 max-w-xl text-muted">Commencez gratuitement, passez à Pro ou Max quand vous en avez besoin. Sans engagement, prix TTC.</p>
             <div className="mt-8">
               <PricingCards onChoose={onSignUp} />
@@ -338,10 +360,10 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
           </div>
         </section>
 
-        <section id="questions" className="scroll-mt-16 border-t border-white/8">
-          <div className="mx-auto grid max-w-6xl gap-8 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
-            <h2 className="font-display text-3xl font-semibold tracking-[-0.02em] text-white sm:text-4xl">Questions fréquentes</h2>
-            <div className="divide-y divide-white/10 border-y border-white/10">
+        <section id="questions" className="scroll-mt-16 border-t border-line">
+          <div className="mx-auto grid max-w-[84rem] gap-8 px-4 py-20 sm:px-8 lg:grid-cols-[1fr_2fr]">
+            <h2 className="title text-3xl sm:text-4xl">Questions fréquentes</h2>
+            <div className="divide-y divide-line border-y border-line">
               {FAQ.map(([q, r]) => (
                 <details key={q} className="group">
                   <summary className="flex cursor-pointer list-none items-center justify-between gap-4 py-4 font-medium text-white">
@@ -356,8 +378,8 @@ export function Landing({ onSignIn, onSignUp, onWorkspace }: { onSignIn: () => v
         </section>
       </main>
 
-      <footer className="border-t border-white/8">
-        <div className="mx-auto flex max-w-6xl flex-wrap justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted sm:px-8">
+      <footer className="border-t border-line">
+        <div className="mx-auto flex max-w-[84rem] flex-wrap justify-between gap-x-6 gap-y-2 px-4 py-6 text-sm text-muted sm:px-8">
           <span>tamim k. · 2026</span>
           <span>Données : base Sitadel, ministère de la Transition écologique.</span>
         </div>

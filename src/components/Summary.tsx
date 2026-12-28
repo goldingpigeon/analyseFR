@@ -10,7 +10,7 @@ export function Summary({ total, communes, latest }: { total: number; communes: 
   return (
     <dl className="card grid grid-cols-2 sm:grid-cols-3 sm:divide-x sm:divide-white/8">
       {items.map((c, i) => (
-        <div key={i} className={`flex flex-col-reverse px-5 py-4 ${i === 2 ? 'col-span-2 border-t border-white/8 sm:col-span-1 sm:border-t-0' : ''}`}>
+        <div key={i} className={`flex flex-col-reverse px-5 py-4 ${i === 2 ? 'col-span-2 border-t border-line sm:col-span-1 sm:border-t-0' : ''}`}>
           <dt className="mt-0.5 text-sm text-muted">{c.label}</dt>
           <dd className="font-display text-3xl font-semibold tracking-tight text-white">{c.value}</dd>
         </div>
