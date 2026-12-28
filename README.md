@@ -116,6 +116,9 @@ La clé reste dans Supabase ; seuls les utilisateurs connectés peuvent appeler 
   autres utilisateurs, affiche la date de fin d'un abonnement résilié et rend le message décompté
   quand l'assistant échoue. Il peut être relancé sans risque.
 
+- **Paiements** : exécutez aussi `supabase/migrations/20261228000000_droits_paiements.sql`, qui autorise le serveur à
+  enregistrer les abonnements. Sans lui, le paiement affiche « permission denied for table subscriptions ».
+
 ### Activer « Continuer avec Google »
 
 1. [Google Cloud](https://console.cloud.google.com) → **API et services → Écran de consentement
