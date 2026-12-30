@@ -1,3 +1,4 @@
+import { LEGAL_PRET } from '../lib/editeur';
 import { useEffect, useState } from 'react';
 import { hasOpenSubscription, openPortal, PLANS, startCheckout, subscriptionLine, usePlan, type Plan } from '../lib/plan';
 import { CloseButton, Modal } from './Modal';
@@ -105,7 +106,7 @@ export function PricingModal({
   const choose = (p: Plan) => {
     if (!signedIn) return onNeedAccount(p);
     if (p === 'free') return subscribed ? go(p, openPortal()) : onClose();
-    if (!subscribed && !accepted) {
+    if (LEGAL_PRET && !subscribed && !accepted) {
       setMsg('Cochez la case ci-dessus pour accepter les conditions de vente, puis choisissez votre formule.');
       return;
     }
@@ -128,7 +129,7 @@ export function PricingModal({
       </div>
       {reason && <p className="note mb-5">{reason}</p>}
       <PricingCards current={signedIn ? plan : undefined} onChoose={choose} busy={busy} />
-      {signedIn && !subscribed && (
+      {LEGAL_PRET && signedIn && !subscribed && (
         <label className="mt-5 flex cursor-pointer items-start gap-3 text-sm leading-6 text-fg">
           <input
             type="checkbox"

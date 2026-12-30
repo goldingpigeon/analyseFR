@@ -160,6 +160,12 @@ Sur data.gouv.fr, cherchez « Liste des permis de construire et autres autorisat
 d'urbanisme » (données publiées via DiDo, ministère de la Transition écologique).
 Téléchargez les fichiers CSV qui vous intéressent puis déposez-les dans l'application.
 
+## Ce que l'assistant sait calculer
+
+Il dispose d'outils exécutés par le serveur (`supabase/functions/assistant/outils.ts`) : communes (rayon, population, superficie,
+altitude, intercommunalité), distances, statistiques officielles de permis, calculs exacts, dates et Wikipédia. Rien à configurer.
+La liste des communes se met à jour une fois par an avec `scripts/communes.mjs`.
+
 ## Pages légales
 
 Mentions légales, CGV, confidentialité et résiliation : `?page=mentions`, `?page=cgv`, `?page=confidentialite`, `?page=resilier`.

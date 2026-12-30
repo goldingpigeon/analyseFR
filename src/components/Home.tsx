@@ -119,9 +119,7 @@ export function Home({ prenom, chat, onChat, onWorkspace, onSample }: { prenom: 
           <DepRanking count={5} active={dep} onHover={setDep} onSelect={askDep} />
         </section>
       </div>
-      <footer className="mt-12 border-t border-line pt-6 text-xs text-muted">
-        <LegalLinks />
-      </footer>
+      <LegalLinks className="mt-12 border-t border-line pt-6 text-xs text-muted" />
     </main>
   );
 }

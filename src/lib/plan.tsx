@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { supabase } from './auth';
-import { VERSION_CGV } from './editeur';
+import { LEGAL_PRET, VERSION_CGV } from './editeur';
 
 export type Plan = 'free' | 'pro' | 'max';
 export type Feature = 'fetch' | 'depts' | 'docs';
@@ -97,7 +97,7 @@ async function callFunction(name: string, body: unknown): Promise<{ url?: string
 }
 
 const returnUrl = () => window.location.href.split(/[?#]/)[0];
-export const startCheckout = (plan: 'pro' | 'max') => callFunction('stripe-checkout', { plan, cgv: VERSION_CGV, returnUrl: returnUrl() });
+export const startCheckout = (plan: 'pro' | 'max') => callFunction('stripe-checkout', { plan, ...(LEGAL_PRET ? { cgv: VERSION_CGV } : {}), returnUrl: returnUrl() });
 export interface Withdrawal {
   open?: boolean;
   done?: boolean;

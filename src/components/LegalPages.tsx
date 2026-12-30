@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { EDITEUR, FRANCHISE_TVA, VERSION_CGV } from '../lib/editeur';
+import { EDITEUR, FRANCHISE_TVA, LEGAL_PRET, VERSION_CGV } from '../lib/editeur';
 import { PLANS } from '../lib/plan';
 import { Logo } from './Logo';
 
@@ -14,11 +14,12 @@ export type LegalId = keyof typeof LEGAL;
 /** Page demandée dans l'adresse (?page=cgv), ou null. */
 export function legalPage(): LegalId | null {
   const p = new URLSearchParams(window.location.search).get('page');
-  return p && Object.hasOwn(LEGAL, p) ? (p as LegalId) : null;
+  return LEGAL_PRET && p && Object.hasOwn(LEGAL, p) ? (p as LegalId) : null;
 }
 
 /** Liens de bas de page, présents partout sur le site. */
 export function LegalLinks({ className = '' }: { className?: string }) {
+  if (!LEGAL_PRET) return null;
   return (
     <nav aria-label="Informations légales" className={`flex flex-wrap gap-x-5 gap-y-2 ${className}`}>
       {(Object.keys(LEGAL) as LegalId[]).map((id) => (
@@ -70,7 +71,7 @@ function Mentions() {
       <S t="Données et contenus">
         <p>
           Les permis proviennent de la base Sitadel du ministère de la Transition écologique, diffusée sur data.gouv.fr. analyseFR est un service indépendant, sans lien avec le ministère. Les contours de la
-          carte viennent de l’IGN (Admin Express).
+          carte viennent de l’IGN (Admin Express). Les populations, superficies et positions des communes viennent de la « Liste des communes de France » (data.gouv.fr, Licence Ouverte 2.0).
         </p>
       </S>
     </>
@@ -181,6 +182,7 @@ function Confidentialite() {
           <li>
             Service d’intelligence artificielle : <V k="ia" />, qui reçoit vos messages, votre prénom, vos instructions et les fichiers joints concernés.
           </li>
+          <li>Wikipédia et le ministère de la Transition écologique : les mots ou les communes recherchés pour vous répondre, sans rien qui vous identifie.</li>
           <li>Stripe : paiements et factures.</li>
           <li>Google : connexion, seulement si vous choisissez « Continuer avec Google ».</li>
           <li>GitHub : hébergement des pages du site.</li>

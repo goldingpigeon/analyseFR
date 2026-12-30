@@ -13,6 +13,11 @@ export const EDITEUR: Record<'nom' | 'siret' | 'adresse' | 'telephone' | 'email'
   ia: 'Google (Gemini)',
   regionDonnees: null, // région du projet Supabase, ex. « Irlande (Union européenne) »
 };
+/**
+ * Tant qu'une information manque, les pages légales, leurs liens et la case des CGV restent cachés.
+ * Pour les relire avant : VITE_APERCU_LEGAL=1 npm run dev
+ */
+export const LEGAL_PRET = Object.values(EDITEUR).every(Boolean) || !!import.meta.env.VITE_APERCU_LEGAL;
 /** Franchise en base de TVA (micro-entreprise sous les seuils) ; false si la TVA est facturée. */
 export const FRANCHISE_TVA = true;
 /** Date des textes, enregistrée avec chaque abonnement. À changer à chaque modification des CGV. */
