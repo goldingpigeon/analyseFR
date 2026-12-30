@@ -116,6 +116,9 @@ La clé reste dans Supabase ; seuls les utilisateurs connectés peuvent appeler 
   autres utilisateurs, affiche la date de fin d'un abonnement résilié et rend le message décompté
   quand l'assistant échoue. Il peut être relancé sans risque.
 
+- **Paiements** : exécutez aussi `supabase/migrations/20261228000000_droits_paiements.sql`, qui autorise le serveur à
+  enregistrer les abonnements. Sans lui, le paiement affiche « permission denied for table subscriptions ».
+
 ### Activer « Continuer avec Google »
 
 1. [Google Cloud](https://console.cloud.google.com) → **API et services → Écran de consentement
@@ -156,6 +159,21 @@ Le site détecte seul si Google est activé ; rien à changer dans le code.
 Sur data.gouv.fr, cherchez « Liste des permis de construire et autres autorisations
 d'urbanisme » (données publiées via DiDo, ministère de la Transition écologique).
 Téléchargez les fichiers CSV qui vous intéressent puis déposez-les dans l'application.
+
+## Ce que l'assistant sait calculer
+
+Il dispose d'outils exécutés par le serveur (`supabase/functions/assistant/outils.ts`) : communes (rayon, population, superficie,
+altitude, intercommunalité), distances, statistiques officielles de permis, calculs exacts, dates et Wikipédia. Rien à configurer.
+La liste des communes se met à jour une fois par an avec `scripts/communes.mjs`.
+
+## Pages légales
+
+Mentions légales, CGV, confidentialité et résiliation : `?page=mentions`, `?page=cgv`, `?page=confidentialite`, `?page=resilier`.
+L'identité du vendeur se remplit dans `src/lib/editeur.ts` (ce qui manque s'affiche « à compléter »). À chaque changement des
+CGV, modifiez `VERSION_CGV` : la version acceptée est enregistrée avec l'abonnement.
+
+La rétractation (14 jours) rembourse tout et arrête l'abonnement automatiquement (`supabase/functions/stripe-retractation`).
+Activez dans Stripe l'envoi des e-mails de paiement et de remboursement aux clients.
 
 ## Carte de France
 
